@@ -1,0 +1,20 @@
+# Build output
+*.obj
+*.lib
+*.exp
+*.pdb
+*.ilk
+*.exe
+
+# Game files and anything made from them: never commit
+*.zdr
+*.ztyp
+*.rpf
+stream/
+
+# Logs and local files
+*.log
+.vs/
+.vscode/
+Thumbs.db
+Desktop.ini
