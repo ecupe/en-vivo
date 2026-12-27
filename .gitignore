@@ -6,7 +6,7 @@
 *.ilk
 *.exe
 
-# Game files and anything made from them: never commit
+# Game archives and models: never commit
 *.zdr
 *.ztyp
 *.rpf

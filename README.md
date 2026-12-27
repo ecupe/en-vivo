@@ -6,19 +6,21 @@
 
 [Leer en español](README.es.md) · [Download](../../releases/latest) · [Install](#install) · [Controls](#controls) · [Changelog](CHANGELOG.md) · [Licence](LICENSE)
 
+![A setup placed in a house, with the "Use the PC" prompt](docs/ingame.jpg)
+
 | Desktop | 3D games |
 |---|---|
 | ![Desktop](docs/desktop.png) | ![3D games](docs/games.png) |
-| **Parts shop** | **NPC streamers** |
-| ![Parts shop](docs/shop.png) | ![NPC streamers](docs/channels.png) |
+| **Shop** | **NPC streamers** |
+| ![Shop](docs/shop.png) | ![NPC streamers](docs/channels.png) |
 
 **Mod menu**
 
 ![Mod menu](docs/menu.png)
 
-*Previews drawn by the mod's simulator, not captured in the game.*
+*The first picture is from the game. The other previews are drawn by the mod's simulator.*
 
-> **Early version.** Tested in a simulator only. The PC desktop, web games, NPC streams and encounters, webcam and browser have **not been verified inside the game yet**, so expect bugs. Reports are welcome in [Issues](../../issues).
+> **Early version.** Placing the setup, the PC desktop and loading remote channels have been seen working in the game. The latest fixes (browser, visible and dancing streamers, sitting down) have **only been tested outside the game so far**, so expect bugs. Reports are welcome in [Issues](../../issues).
 
 ## What you can do
 
@@ -26,7 +28,7 @@
 - Place a starter desk ($600 of in-game cash) in any house, then move each piece or your seat separately.
 - Upgrade the desk, chair, monitors, keyboard and mouse, camera, microphone, lights and speakers.
 - Upgrade the processor, graphics card, RAM and internet for less lag and better stream quality.
-- Order parts, meet the courier, open the box and install what came.
+- See a photo of every product in the shop, order it, meet the courier, open the box and install what came.
 
 **Stream**
 - Gain viewers and followers, take donations and beat timed challenges.
@@ -35,7 +37,7 @@
 **Use the PC**
 - A desktop with a taskbar, start menu, wallpapers and apps for streaming, webcam, shop and settings.
 - Google, YouTube and Spotify in a real browser window placed over the PC screen.
-- Twelve NPC channels with the game's own characters and voices. Follow, donate or ask for a collab.
+- Twelve NPC channels with the game's own characters, voices, dances and gestures. Follow, donate or ask for a collab.
 - Seven 3D web games. Your webcam and chat stay beside the game while you are live.
 
 **Meet other streamers**
@@ -67,7 +69,9 @@ The plugin is only needed for the browser, the web games and using the mouse on 
 
 ## First stream
 
-1. Press **Home** to open the menu. **How to play** has a short guide. Choose **Buy and place setup**.
+The mod guides you with eight short missions at the bottom of the screen. Turn them on or off in the menu with **Step-by-step guide**.
+
+1. Press **Home** to open the menu. Choose **Buy and place setup**.
 2. Aim where you want the desk and press **Enter**.
 3. Stand near the desk and press **Page Up** to go live.
 4. Look at the PC and press **G** to turn it on.
@@ -107,7 +111,8 @@ Each game runs from its author's own site. Nothing is copied or bundled here, an
 ## Privacy
 
 - It is a normal Edge or Chrome window with **its own separate profile**. It does not use your everyday browser profile.
-- If you sign in to a site, you do it in that browser. The mod never reads, stores or sends passwords.
+- If you sign in to a site, you do it in that browser, and the browser keeps you signed in on this computer for next time. It is not part of your game save. The mod never reads, stores or sends passwords.
+- The browser always opens with your normal Windows user permissions, even if the game runs as administrator.
 - While the in-game PC is on, the plugin uses a Windows mouse hook to move the cursor on it. It only counts input while the game is the active window, and it is removed when you turn the PC off.
 - The full plugin source is in [`plugin/en_vivo_web.cpp`](plugin/en_vivo_web.cpp).
 
@@ -123,7 +128,7 @@ plugin\build.cmd
 
 ## What is not included
 
-No game files, or anything made from them, are distributed here. Furniture uses models already in your game, looked up by name. The custom graphics card models shown in the character's hands during installation are left out; without them, the script skips that prop and the installation continues.
+No game archives or 3D models are distributed here. Furniture uses models already in your game, looked up by name. The product photos, the Sahara logo and box, and the in-game picture show game content that belongs to its owners. The custom graphics card models shown in the character's hands during installation are left out; without them, the script skips that prop and the installation continues.
 
 ## Licence
 

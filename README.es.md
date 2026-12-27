@@ -6,19 +6,21 @@
 
 [Read in English](README.md) · [Descargar](../../releases/latest) · [Instalación](#instalación) · [Controles](#controles) · [Cambios](CHANGELOG.md) · [Licencia](LICENSE)
 
+![Un setup colocado en una casa, con el aviso para usar la PC](docs/ingame.jpg)
+
 | Escritorio | Juegos 3D |
 |---|---|
 | ![Escritorio](docs/desktop.png) | ![Juegos 3D](docs/games.png) |
-| **Tienda de piezas** | **Streamers NPC** |
-| ![Tienda de piezas](docs/shop.png) | ![Streamers NPC](docs/channels.png) |
+| **Tienda** | **Streamers NPC** |
+| ![Tienda](docs/shop.png) | ![Streamers NPC](docs/channels.png) |
 
 **Menú del mod**
 
 ![Menú del mod](docs/menu.png)
 
-*Vistas creadas con el simulador del mod, no capturadas dentro del juego.*
+*La primera imagen es del juego. Las demás vistas las dibuja el simulador del mod.*
 
-> **Versión temprana.** Solo se probó en un simulador. El escritorio de la PC, los juegos web, los directos y encuentros con NPC, la webcam y el navegador **todavía no se han comprobado dentro del juego**, así que puede haber fallos. Puedes avisar en [Issues](../../issues).
+> **Versión temprana.** Colocar el setup, el escritorio de la PC y cargar canales lejanos ya se vieron funcionar en el juego. Los últimos arreglos (navegador, streamers visibles y bailando, sentarse) **por ahora solo se probaron fuera del juego**, así que puede haber fallos. Puedes avisar en [Issues](../../issues).
 
 ## Qué puedes hacer
 
@@ -26,7 +28,7 @@
 - Coloca un escritorio básico ($600 de dinero del juego) en cualquier casa y mueve cada pieza o tu asiento por separado.
 - Mejora la mesa, silla, monitores, teclado y mouse, cámara, micrófono, luces y altavoces.
 - Mejora el procesador, tarjeta gráfica, RAM e internet para tener menos lag y más calidad.
-- Pide piezas, recibe al repartidor, abre la caja e instala lo que llegó.
+- Mira la foto de cada producto en la tienda, pídelo, recibe al repartidor, abre la caja e instala lo que llegó.
 
 **Transmitir**
 - Gana espectadores y seguidores, recibe donaciones y cumple retos con tiempo.
@@ -35,7 +37,7 @@
 **Usar la PC**
 - Un escritorio con barra de tareas, menú inicio, fondos y aplicaciones de directos, webcam, tienda y configuración.
 - Google, YouTube y Spotify en una ventana real del navegador colocada sobre la pantalla de la PC.
-- Doce canales de NPC con personajes y voces del propio juego. Síguelos, dona o pide una colaboración.
+- Doce canales de NPC con personajes, voces, bailes y gestos del propio juego. Síguelos, dona o pide una colaboración.
 - Siete juegos web 3D. En directo, tu webcam y el chat quedan al lado del juego.
 
 **Conocer a otros streamers**
@@ -67,7 +69,9 @@ El complemento solo hace falta para el navegador, los juegos web y usar el mouse
 
 ## Tu primer directo
 
-1. Pulsa **Inicio** para abrir el menú. **How to play** (Como se juega) trae una guía corta. Elige **Buy and place setup** (Comprar y colocar setup).
+El mod te guía con ocho misiones cortas en la parte de abajo de la pantalla. Se activan o apagan en el menú, en **Step-by-step guide** (Guia paso a paso).
+
+1. Pulsa **Inicio** para abrir el menú. Elige **Buy and place setup** (Comprar y colocar setup).
 2. Apunta donde quieres la mesa y pulsa **Enter**.
 3. Acércate a la mesa y pulsa **Re Pág** para transmitir.
 4. Mira la PC y pulsa **G** para encenderla.
@@ -107,7 +111,8 @@ Cada juego se abre desde la página de su autor. Aquí no se copia ni se incluye
 ## Privacidad
 
 - Es una ventana normal de Edge o Chrome con **su propio perfil separado**. No usa el perfil de tu navegador de siempre.
-- Si inicias sesión en una página, lo haces en ese navegador. El mod nunca lee, guarda ni envía contraseñas.
+- Si inicias sesión en una página, lo haces en ese navegador, que recuerda tu sesión en esta computadora para la próxima vez. No va dentro de tu partida guardada. El mod nunca lee, guarda ni envía contraseñas.
+- El navegador siempre se abre con los permisos normales de tu usuario de Windows, aunque el juego corra como administrador.
 - Mientras la PC del juego está encendida, el complemento usa un "hook" de mouse de Windows para mover el cursor. Solo cuenta lo que haces con el juego en primer plano y se quita al apagar la PC.
 - Todo el código del complemento está en [`plugin/en_vivo_web.cpp`](plugin/en_vivo_web.cpp).
 
@@ -123,7 +128,7 @@ plugin\build.cmd
 
 ## Qué no se incluye
 
-Aquí no se distribuyen archivos del juego ni nada hecho a partir de ellos. Los muebles usan modelos que ya están en tu juego, buscados por su nombre. Los modelos propios de tarjeta gráfica que se ven en las manos al instalar no están incluidos; sin ellos, el script se salta ese objeto y la instalación continúa.
+Aquí no se distribuyen archivos ni modelos 3D del juego. Los muebles usan modelos que ya están en tu juego, buscados por su nombre. Las fotos de productos, el logo y la caja de Sahara y la imagen del juego muestran contenido que es de sus dueños. Los modelos propios de tarjeta gráfica que se ven en las manos al instalar no están incluidos; sin ellos, el script se salta ese objeto y la instalación continúa.
 
 ## Licencia
 

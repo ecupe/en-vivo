@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.1 – 2026-12-26
+
+- Fixed the browser closing at once when the game runs as administrator. It now opens with your normal user permissions
+- Sign-ins stay saved in the browser's own profile, with more time to save them when it closes
+- Fixed streamers that could be invisible or missing from their car, and gave each one dances, gestures and poses that change
+- Pressing G now sits you down first, then the camera moves to the monitor
+- Shop redesign: Sahara logo, a photo of every product, featured page and clearer buttons
+- Drawn thumbnails for the twelve channels
+- Eight guided missions for your first stream, with small rewards (can be turned off)
+- Exit icons: back, minimise, close, shut down and leave the PC
+- The PC shows today's date instead of 1970
+- `en-vivo-web.asi` 1.2.0
+- These fixes have not been verified inside the game yet
+
 ## v1.0 – 2026-12-26
 
 - NPC streamers now broadcast from the street, from a car or from their room

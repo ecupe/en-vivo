@@ -7,6 +7,7 @@
 #include <windows.h>
 #include <tlhelp32.h>
 #include <dwmapi.h>
+#include <userenv.h>
 #include <shlobj.h>
 #include <mmdeviceapi.h>
 #include <audiopolicy.h>
@@ -193,6 +194,38 @@ struct Navegador {
         return r;
     }
 
+    // Si el juego corre como administrador, Edge y Chrome se cierran y se vuelven a abrir solos con permisos
+    // normales, y se pierde la ventana. Por eso el navegador se abre desde el principio con los permisos del
+    // Explorador de Windows (los de tu usuario). Nunca se abre como administrador.
+    static bool crear_normal(const std::wstring& exe, std::wstring cl, PROCESS_INFORMATION& pi) {
+        DWORD ep = 0; GetWindowThreadProcessId(GetShellWindow(), &ep);
+        HANDLE ex = ep ? OpenProcess(PROCESS_CREATE_PROCESS | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, ep) : nullptr;
+        if (!ex) return false;
+        HANDLE tk = nullptr; void* amb = nullptr;
+        if (OpenProcessToken(ex, TOKEN_QUERY | TOKEN_DUPLICATE, &tk)) { CreateEnvironmentBlock(&amb, tk, FALSE); CloseHandle(tk); }
+        SIZE_T n = 0; InitializeProcThreadAttributeList(nullptr, 1, 0, &n);
+        std::vector<char> mem(n);
+        STARTUPINFOEXW si{}; si.StartupInfo.cb = sizeof si;
+        si.lpAttributeList = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(mem.data());
+        bool ok = false;
+        if (InitializeProcThreadAttributeList(si.lpAttributeList, 1, 0, &n)) {
+            if (UpdateProcThreadAttribute(si.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_PARENT_PROCESS, &ex, sizeof ex, nullptr, nullptr))
+                ok = CreateProcessW(exe.c_str(), cl.data(), nullptr, nullptr, FALSE,
+                    CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT, amb, nullptr, &si.StartupInfo, &pi);
+            DeleteProcThreadAttributeList(si.lpAttributeList);
+        }
+        if (!ok) registrar("[en_vivo_web] no pude usar los permisos del Explorador, error " + std::to_string(GetLastError()));
+        if (amb) DestroyEnvironmentBlock(amb);
+        CloseHandle(ex);
+        return ok;
+    }
+    static bool elevado() {
+        HANDLE t = nullptr; TOKEN_ELEVATION e{}; DWORD n = 0;
+        if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &t)) return false;
+        bool r = GetTokenInformation(t, TokenElevation, &e, sizeof e, &n) && e.TokenIsElevated; CloseHandle(t);
+        return r;
+    }
+
     bool lanzar(const Pagina& p) {
         std::wstring exe = ejecutable(), dir = perfil();
         if (exe.empty() || dir.empty()) { emitir("en_vivo.web.estado", "{\"error\":\"No encontre Edge ni Chrome\"}"); return false; }
@@ -205,7 +238,7 @@ struct Navegador {
         STARTUPINFOW si{ sizeof si }; PROCESS_INFORMATION pi{};
         bool primero = !vivo();
         if (primero) limpiar();
-        if (!CreateProcessW(exe.c_str(), cl.data(), nullptr, nullptr, FALSE, CREATE_SUSPENDED, nullptr, nullptr, &si, &pi)) {
+        if (!crear_normal(exe, cl, pi) && (elevado() || !CreateProcessW(exe.c_str(), cl.data(), nullptr, nullptr, FALSE, CREATE_SUSPENDED, nullptr, nullptr, &si, &pi))) {
             emitir("en_vivo.web.estado", "{\"error\":\"No pude abrir el navegador\"}"); return false;
         }
         if (primero) {
@@ -213,7 +246,8 @@ struct Navegador {
             trabajo = CreateJobObjectW(nullptr, nullptr);
             JOBOBJECT_EXTENDED_LIMIT_INFORMATION li{}; li.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
             SetInformationJobObject(trabajo, JobObjectExtendedLimitInformation, &li, sizeof li);
-            AssignProcessToJobObject(trabajo, pi.hProcess);
+            BOOL enlazado = AssignProcessToJobObject(trabajo, pi.hProcess);
+            registrar(std::string("[en_vivo_web] abro el navegador; juego como administrador: ") + (elevado() ? "si" : "no") + ", enlazado: " + (enlazado ? "si" : "no"));
             proceso = pi.hProcess; pid = pi.dwProcessId; nacio = GetTickCount64();
         } else CloseHandle(pi.hProcess);
         ResumeThread(pi.hThread); CloseHandle(pi.hThread);
@@ -289,7 +323,7 @@ struct Navegador {
         if (visible) ocultar(true);
         puesto = -1; aplicar_volumen(1.f);
         for (auto& [a, h] : ventanas) if (IsWindow(h)) PostMessageW(h, WM_CLOSE, 0, 0);
-        if (proceso) WaitForSingleObject(proceso, 2500);
+        if (proceso) WaitForSingleObject(proceso, 4000);
         limpiar();
     }
 
@@ -339,7 +373,11 @@ struct Navegador {
             if (os_abierto && !g_gancho) g_gancho = SetWindowsHookExW(WH_MOUSE_LL, raton, GetModuleHandleW(nullptr), 0);
             if (!os_abierto && g_gancho) { UnhookWindowsHookEx(g_gancho); g_gancho = nullptr; }
             g_dx = g_dy = g_rueda = g_clic = 0;
-        } else if (o.cmd == "hola") emitir("en_vivo.web.estado", "{\"listo\":true}");
+        } else if (o.cmd == "hola") {
+                SYSTEMTIME f; GetLocalTime(&f); // el reloj de la PC del juego muestra la fecha de hoy
+                char b[80]; snprintf(b, sizeof b, "{\"listo\":true,\"fecha\":\"%04d-%02d-%02d\"}", f.wYear, f.wMonth, f.wDay);
+                emitir("en_vivo.web.estado", b);
+            }
         else if (visible && GetForegroundWindow() != nullptr) { // el mando mueve el raton de verdad
             INPUT i{}; i.type = INPUT_MOUSE;
             if (o.cmd == "mover") { i.mi.dwFlags = MOUSEEVENTF_MOVE; POINT c; GetCursorPos(&c); SetCursorPos(c.x + (int)o.x, c.y + (int)o.y); return; }
@@ -357,6 +395,7 @@ struct Navegador {
         ULONGLONG t = GetTickCount64();
         if (proceso && !vivo()) {
             bool pronto = t - nacio < 8000 && por_cerrar.empty();
+            if (pronto) { DWORD c = 0; GetExitCodeProcess(proceso, &c); registrar("[en_vivo_web] el navegador se cerro a los " + std::to_string(t - nacio) + " ms, codigo " + std::to_string(c)); }
             bool sola = !por_cerrar.empty() && !visible && esperando.empty(); // se cerro por ser el ultimo juego
             std::string volver_a = !por_cerrar.empty() && !visible ? esperando : std::string();
             limpiar(); actual.clear();
@@ -442,7 +481,7 @@ void hilo() {
 
 VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
     if (!host || !info) return VISE_ERR_INVALID_ARG;
-    *info = { sizeof *info, VISE_ABI_MAJOR, 4, V("EnVivoWeb"), V("1.1.0"), V("EN VIVO") };
+    *info = { sizeof *info, VISE_ABI_MAJOR, 4, V("EnVivoWeb"), V("1.2.0"), V("EN VIVO") };
     // Solo usa funciones de la version 1.3 del ABI.
     if (host->abi_major != 1 || host->abi_minor < 3 || host->size < offsetof(vise_host_api_v1, register_script)) return VISE_ERR_ABI_MISMATCH;
     g_host = host; g_fin = false;
