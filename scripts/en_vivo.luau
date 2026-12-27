@@ -1,5 +1,5 @@
 -- ============================================================================
---  EN VIVO  -  streamer mod for GTA VI (VISE)  /  mod de streamer para GTA VI
+--  EN VIVO  -  single-player streamer mod (VISE)  /  mod de streamer para un jugador
 --  In game text: English by default. Change it in the menu or in PC > Settings.
 --  Texto en el juego: ingles. Para ponerlo en espanol: menu > Language.
 --

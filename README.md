@@ -1,45 +1,65 @@
-# EN VIVO – streamer life for GTA VI story mode
+# EN VIVO
 
-*[Leer en español](README.es.md)*
+**Build a streaming setup, upgrade your PC and go live. A single-player streamer life mod.**
 
-**EN VIVO** ("live") is a single-player mod for GTA VI. Put a desk in any house, upgrade it piece by piece, and stream to a chat that reacts to what you do.
+[Leer en español](README.es.md) · [Install](#install) · [Controls](#controls) · [Changelog](CHANGELOG.md) · [Licence](LICENSE)
 
-> **Status: early version.**
-> - The mod has been tested with a simulator, outside the game.
-> - The PC desktop, its games, the NPC streams, the webcam and the web browser have **not been verified inside the game yet**. Expect bugs there.
-> - The in-game text is in **English** by default, with **Spanish** as the second language.
+| Desktop | 3D games |
+|---|---|
+| ![Desktop](docs/desktop.png) | ![3D games](docs/games.png) |
+| **Parts shop** | **NPC streamers** |
+| ![Parts shop](docs/shop.png) | ![NPC streamers](docs/channels.png) |
 
-## Features
+*Previews drawn by the mod's simulator, not captured in the game.*
 
-- **Your setup, anywhere.** Buy a starter desk ($600 of in-game cash), place it in any house, and move each piece or your seat separately.
-- **Gear upgrades.** Desk, chair, monitors, keyboard and mouse, camera, microphone, lights and speakers.
-- **PC upgrades.** Processor, graphics card, RAM and internet. A better PC means less lag and better stream quality.
-- **Deliveries.** Orders arrive with a courier. Open the box, see what came, then install it with an animation.
-- **Streaming.** Viewers, followers, chat, donations and timed challenges. Chat reacts to crashes, police, stunts, shooting and more. Go live at your desk or out in the city.
-- **In-game PC.** A desktop with a taskbar, start menu, clock (Vice City time) and wallpapers. Apps: streaming, webcam with views and filters, shop, system information and settings.
-- **3D games on the monitor.** The JoySystem app opens free web games in the browser window: [Zombie Town](https://www.adityabawankule.io/play/zombie-town) by Aditya Bawankule, [HexGL](https://hexgl.bkcore.com/) by BKcore, [Slow Roads](https://slowroads.io/) by Topograph, [PolyTrack](https://www.kodub.com/apps/polytrack) by Kodub, [Bruno's World](https://bruno-simon.com/) by Bruno Simon, [Q1K3](https://phoboslab.org/q1k3/) by PhobosLab, [Krunker](https://krunker.io/) by Yendis. Each one runs from its author's own site; nothing is copied or bundled here, and they are not affiliated with this mod. You can stream while you play, with your webcam and chat beside the game, and your character stays in the chair.
-- **Watch NPC streamers.** Twelve channels, each with a real character from the game talking with the game's own voices, subtitles and a live chat. Follow, say hi, donate, or ask for a collab to gain followers.
-- **Real web browser.** Google, YouTube and Spotify open in a real Edge window (or Chrome if Edge is missing) placed over the PC screen.
-- **Hands-on objects.** Look at a piece to use it: clean the PC, tidy the desk, change the light colour, test the mic, mute the speakers.
+> **Early version.** Tested in a simulator only. The PC desktop, web games, NPC streams, webcam and browser have **not been verified inside the game yet**, so expect bugs. Reports are welcome in [Issues](../../issues).
 
-Purchases, donations and rewards change your character's story-mode cash. Back up your save first.
+## What you can do
+
+**Build**
+- Place a starter desk ($600 of in-game cash) in any house, then move each piece or your seat separately.
+- Upgrade the desk, chair, monitors, keyboard and mouse, camera, microphone, lights and speakers.
+- Upgrade the processor, graphics card, RAM and internet for less lag and better stream quality.
+- Order parts, meet the courier, open the box and install what came.
+
+**Stream**
+- Gain viewers and followers, take donations and beat timed challenges.
+- The chat reacts to crashes, police, stunts and shooting. Go live at your desk or out in the city.
+
+**Use the PC**
+- A desktop with a taskbar, start menu, wallpapers and apps for streaming, webcam, shop and settings.
+- Google, YouTube and Spotify in a real browser window placed over the PC screen.
+- Twelve NPC channels with the game's own characters and voices. Follow, donate or ask for a collab.
+- Seven 3D web games. Your webcam and chat stay beside the game while you are live.
+
+> Purchases, donations and rewards change your character's story-mode cash. **Back up your save first.**
 
 ## Requirements
 
-- GTA VI **1.0.2.1**, story mode
-- A working **larp-more-better / [VISE](https://github.com/letilav0/VISE) 1.0.1** setup
-- For the browser: Microsoft Edge or Google Chrome, and the game in **borderless or windowed** mode
+| Needed | Details |
+|---|---|
+| Game | GTA VI 1.0.2.1 for PC, story mode |
+| Mod loader | larp-more-better with [VISE](https://github.com/letilav0/VISE) 1.0.1, already working |
+| For the browser and web games | Microsoft Edge or Google Chrome, internet, and the game in **borderless or windowed** mode |
 
 ## Install
 
-1. Close the game.
-2. Copy everything inside `scripts/` to `bin/scripts/` in your larp-more-better folder. Keep the `en_vivo_img` folder next to `en_vivo.luau`.
-3. Copy `plugin/en-vivo-web.asi` to `bin/plugins/`.
-4. Start the game and load story mode.
+1. Download this repository (**Code > Download ZIP**) and unzip it.
+2. Close the game.
+3. Copy everything inside `scripts/` to `bin/scripts/` in your larp-more-better folder. Keep `en_vivo_img` next to `en_vivo.luau`.
+4. Copy `plugin/en-vivo-web.asi` to `bin/plugins/`.
+5. Start the game and load story mode.
 
-The plugin is only needed for the browser and for using the mouse on the PC desktop. Without it, the desktop still takes the keyboard or a controller.
+The plugin is only needed for the browser, the web games and using the mouse on the PC desktop. Without it, the desktop still takes the keyboard or a controller.
 
-To uninstall, delete those files. The browser profile is in `%LOCALAPPDATA%\EnVivoPC`; delete that too if you used it.
+**Uninstall:** delete those files, and `%LOCALAPPDATA%\EnVivoPC` if you used the browser.
+
+## First stream
+
+1. Press **Home** and choose **Buy and place setup**.
+2. Aim where you want the desk and press **Enter**.
+3. Stand near the desk and press **Page Up** to go live.
+4. Look at the PC and press **G** to turn it on.
 
 ## Controls
 
@@ -53,24 +73,32 @@ To uninstall, delete those files. The browser profile is in `%LOCALAPPDATA%\EnVi
 | Menu and PC: back | Backspace | Circle |
 | Turn the PC off or leave the browser | Home | Circle |
 
-First steps: press Home, choose **Buy and place setup**, aim where you want it and press Enter. Then stand near the desk and press Page Up.
+**In a web game:** hold L1 to move the mouse with the left stick, and click with Cross. To leave, press Home or hold Circle for about a second.
 
-JoySystem games need an internet connection and use their own controls, mostly keyboard and mouse. Slow Roads, HexGL (choose Gamepad in its menu) and Bruno's World include controller support. While a game is open, hold L1 to move the mouse with the left stick and click with Cross. To leave, press Home or hold Circle for about a second. Krunker is an online game with other people, ads and a shop; no account is needed to play.
+**Language:** English by default. For Spanish, open the menu and choose **Language**.
 
-To change the language, open the menu and choose **Language**, or use Settings on the PC.
+**Other keys:** change the menu and stream keys in the `AJUSTES` table at the top of `en_vivo.luau`.
 
-Some values, such as the menu and stream keys, are in the `AJUSTES` table at the top of `en_vivo.luau`.
+## Web games
 
-## The browser and your privacy
+| Game | Author | Type | Controller |
+|---|---|---|---|
+| [Zombie Town](https://www.adityabawankule.io/play/zombie-town) | Aditya Bawankule | Shooter | Not confirmed |
+| [HexGL](https://hexgl.bkcore.com/) | BKcore | Racing | Yes, choose Gamepad in its menu |
+| [Slow Roads](https://slowroads.io/) | Topograph | Driving | Yes |
+| [PolyTrack](https://www.kodub.com/apps/polytrack) | Kodub | Racing | Not confirmed |
+| [Bruno's World](https://bruno-simon.com/) | Bruno Simon | Drive and explore | Yes |
+| [Q1K3](https://phoboslab.org/q1k3/) | PhobosLab | Shooter | Not confirmed |
+| [Krunker](https://krunker.io/) | Yendis | Online shooter | Not confirmed |
+
+Each game runs from its author's own site. Nothing is copied or bundled here, and the authors are not affiliated with this mod. Controller support comes from each game and has not been tested together with the mod. Krunker is played online with other people and has ads and a shop; you can play without an account.
+
+## Privacy
 
 - It is a normal Edge or Chrome window with **its own separate profile**. It does not use your everyday browser profile.
 - If you sign in to a site, you do it in that browser. The mod never reads, stores or sends passwords.
 - While the in-game PC is on, the plugin uses a Windows mouse hook to move the cursor on it. It only counts input while the game is the active window, and it is removed when you turn the PC off.
 - The full plugin source is in [`plugin/en_vivo_web.cpp`](plugin/en_vivo_web.cpp).
-
-## Not included
-
-No game files, or anything made from them, are distributed here. Furniture uses models already in your game, looked up by name. The custom graphics card models shown in the character's hands during installation are left out; without them, the script skips that prop and the installation continues.
 
 ## Building the plugin
 
@@ -81,6 +109,10 @@ plugin\build.cmd
 ```
 
 `plugin/vise/vise.h` is the unmodified VISE v1.0.1 SDK header by letilav0, used under the MIT licence in [`plugin/vise/LICENSE`](plugin/vise/LICENSE). That licence covers only that header.
+
+## What is not included
+
+No game files, or anything made from them, are distributed here. Furniture uses models already in your game, looked up by name. The custom graphics card models shown in the character's hands during installation are left out; without them, the script skips that prop and the installation continues.
 
 ## Licence
 
