@@ -82,6 +82,10 @@ plugin\build.cmd
 
 `plugin/vise/vise.h` es la cabecera del SDK de VISE v1.0.1, de letilav0, sin cambios y bajo la licencia MIT de [`plugin/vise/LICENSE`](plugin/vise/LICENSE). Esa licencia cubre solo esa cabecera.
 
+## Licencia
+
+Este mod usa la [licencia MIT](LICENSE). Puedes usarlo, cambiarlo y compartirlo si mantienes el aviso de autor. No cubre la cabecera de VISE de arriba, los juegos web, ni el contenido del juego y las marcas, que son de sus dueños.
+
 ## Aviso
 
 Mod no oficial hecho por fans, **solo para un jugador**. No lo uses en línea. No tiene relación con Rockstar Games, Take-Two Interactive ni con las marcas de hardware, navegadores o sitios web mencionados, ni cuenta con su respaldo. Las marcas son de sus dueños. Úsalo bajo tu responsabilidad.

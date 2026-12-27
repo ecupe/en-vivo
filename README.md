@@ -82,6 +82,10 @@ plugin\build.cmd
 
 `plugin/vise/vise.h` is the unmodified VISE v1.0.1 SDK header by letilav0, used under the MIT licence in [`plugin/vise/LICENSE`](plugin/vise/LICENSE). That licence covers only that header.
 
+## Licence
+
+This mod is released under the [MIT licence](LICENSE). You can use, change and share it as long as you keep the copyright notice. It does not cover the VISE header above, the web games, or any game content and trademarks, which belong to their owners.
+
 ## Disclaimer
 
 Unofficial fan mod for **single-player only**. Do not use it online. Not affiliated with or endorsed by Rockstar Games, Take-Two Interactive, or any hardware, browser or website brand mentioned. All trademarks belong to their owners. Use it at your own risk.
