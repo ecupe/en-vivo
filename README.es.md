@@ -17,7 +17,7 @@
 - **Entregas.** Un repartidor trae tus pedidos. Abre la caja, mira qué llegó e instálalo con una animación.
 - **Directos.** Espectadores, seguidores, chat, donaciones y retos con tiempo. El chat reacciona a choques, policía, saltos, disparos y más. Transmite desde la mesa o por la ciudad.
 - **PC dentro del juego.** Un escritorio con barra de tareas, menú inicio, reloj (la hora de Vice City) y fondos. Aplicaciones: directos, webcam con vistas y filtros, tienda, información del sistema y configuración.
-- **Juegos del JoySystem en el monitor.** Versiones sencillas y jugables de Street Trash III, Time Jackers, Bang For Your Buck y Tenebrae Lux, con récords guardados. Puedes transmitir mientras juegas y tu personaje no se mueve de la silla. Son versiones propias hechas para este mod, **no** las del juego: esas solo se abren desde la consola o las máquinas recreativas del juego.
+- **Juegos 3D en el monitor.** La aplicación JoySystem abre juegos web gratis en la ventana del navegador: [Zombie Town](https://www.adityabawankule.io/play/zombie-town) de Aditya Bawankule, [HexGL](https://hexgl.bkcore.com/) de BKcore, [Slow Roads](https://slowroads.io/) de Topograph, [PolyTrack](https://www.kodub.com/apps/polytrack) de Kodub, [Bruno's World](https://bruno-simon.com/) de Bruno Simon, [Q1K3](https://phoboslab.org/q1k3/) de PhobosLab, [Krunker](https://krunker.io/) de Yendis. Cada uno se juega desde la página de su autor; aquí no se copia ni se incluye ninguno, y no tienen relación con este mod. Puedes transmitir mientras juegas, con tu webcam y el chat al lado, y tu personaje no se mueve de la silla.
 - **Ver a streamers NPC.** Doce canales, cada uno con un personaje real del juego que habla con las voces del propio juego, con subtítulos y chat. Síguelos, saluda, dona o pide una colaboración para ganar seguidores.
 - **Navegador real.** Google, YouTube y Spotify se abren en una ventana real de Edge (o Chrome si no hay Edge) colocada sobre la pantalla de la PC.
 - **Objetos que se usan.** Mira una pieza para usarla: limpiar la PC, ordenar la mesa, cambiar el color de la luz, probar el micrófono o silenciar los altavoces.
@@ -55,7 +55,7 @@ Para desinstalarlo, borra esos archivos. El perfil del navegador está en `%LOCA
 
 Primeros pasos: pulsa Inicio, elige **Buy and place setup** (Comprar y colocar setup), apunta donde lo quieres y pulsa Enter. Después acércate a la mesa y pulsa Re Pág.
 
-Cada juego del JoySystem muestra sus controles abajo en la pantalla.
+Los juegos del JoySystem necesitan internet y usan sus propios controles, casi siempre teclado y mouse. Slow Roads, HexGL (elige Gamepad en su menú) y Bruno's World incluyen soporte para mando. Con un juego abierto, mantén L1 para mover el mouse con el stick izquierdo y haz clic con Equis. Para salir, pulsa Inicio o mantén Círculo cerca de un segundo. Krunker es un juego en línea con otras personas, anuncios y tienda; no hace falta cuenta para jugar.
 
 Para poner el español, abre el menú y elige **Language**, o usa la configuración de la PC.
 

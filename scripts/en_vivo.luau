@@ -22,7 +22,7 @@
 --   8b. INTERACTUAR usar cada pieza mirandola
 --   8c. CAMARAS     webcam y vistas
 --   8d. CANALES     streamers NPC de TUICH
---   8e. JOYSYSTEM   los cuatro juegos de la PC
+--   8e. JOYSYSTEM   juegos 3D web de la PC
 --   8f. SISTEMA     escritorio y aplicaciones
 --    9. BUCLE       lo que se repite en cada momento
 --   9b. IDIOMA      ingles (principal) y espanol
@@ -235,7 +235,7 @@ end
 local function cargar()
     local ok, d = pcall(vise.storage.get, "progreso")
     if ok and type(d) == "table" then
-        for _, k in ipairs({ "seguidores", "ganado", "directos", "record", "retos", "fondo", "titulo", "record_st", "record_tj", "record_bf", "record_tl" }) do G[k] = numero(d[k], 0) end
+        for _, k in ipairs({ "seguidores", "ganado", "directos", "record", "retos", "fondo", "titulo" }) do G[k] = numero(d[k], 0) end
         G.idioma = numero(d.idioma, G.idioma)
         if type(d.niveles) == "table" then G.niveles = d.niveles end
         if type(d.modelos) == "table" then G.modelos = d.modelos end
@@ -1544,7 +1544,6 @@ local CAM = { id = nil }
 OS = { abierto = false, app = "escritorio", botones = {}, lista = {}, foco = 1, cx = 960, cy = 540, W = 1920,
     pagina = "monitor", inicio = false, vista = 1, zoom = 0, giro = 0, alto = 0, filtro = 1, web_volumen = 1, silencio = false }
 local INTER = { objetivo = nil, trabajo = nil, luces = 1 }
-local J = { actual = nil } -- juegos del JoySystem
 
 function OS.mandar(t) if vise.events then pcall(vise.events.emit, "en_vivo.web", t) end end
 
@@ -1897,235 +1896,17 @@ function V.atender(hueco)
 end
 
 -- 8e. JOYSYSTEM --------------------------------------------------------------
--- Versiones propias y sencillas de los juegos de la consola de GTA VI. Los originales
--- solo arrancan desde la consola del juego: ningun mod puede abrirlos desde aqui.
-J = { actual = nil }
+-- Juegos 3D gratis de otras personas. Se abren en su pagina oficial, dentro del monitor:
+-- aqui no se copia ninguno. Para agregar otro hay que ponerlo tambien en en_vivo_web.cpp.
 local JUEGOS = {
-    { id = "st", nombre = "Street Trash III", genero = "Pelea", color = { 0.35, 0.62, 0.2 }, ayuda = "A D W S o stick: moverte     Espacio o X: golpear     E o Triangulo: patada giratoria" },
-    { id = "tj", nombre = "Time Jackers", genero = "Disparos", color = { 0.1, 0.6, 0.75 }, ayuda = "W A S D o stick: moverte     Raton o stick derecho: apuntar     Clic o R2: disparar     E o L1: rebobinar" },
-    { id = "bf", nombre = "Bang For Your Buck", genero = "Caza", color = { 0.75, 0.45, 0.12 }, ayuda = "Raton o stick: apuntar     Clic o X: disparar     R o Cuadrado: recargar     No le des al flamenco" },
-    { id = "tl", nombre = "Tenebrae Lux", genero = "Plataformas", color = { 0.55, 0.55, 0.6 }, ayuda = "A D o stick: moverte     Espacio o X: saltar     E o L1: cambiar entre luz y sombra" },
+    { id = "zombie", nombre = "Zombie Town", genero = "Disparos", autor = "Aditya Bawankule" },
+    { id = "hexgl", nombre = "HexGL", genero = "Carreras", autor = "BKcore" },
+    { id = "slow", nombre = "Slow Roads", genero = "Conducir", autor = "Topograph" },
+    { id = "poly", nombre = "PolyTrack", genero = "Carreras", autor = "Kodub" },
+    { id = "bruno", nombre = "Bruno's World", genero = "Explorar en auto", autor = "Bruno Simon" },
+    { id = "q1k3", nombre = "Q1K3", genero = "Disparos", autor = "PhobosLab" },
+    { id = "krunker", nombre = "Krunker", genero = "Disparos en linea", autor = "Yendis" },
 }
-
-function J.record(id) return numero(G["record_" .. id], 0) end
-function J.punto(n)
-    J.puntos = J.puntos + n
-    if en_vivo and cada("jugada_j", 9) then reaccion("jugada", 3, 0.12) end
-end
-function J.perder(gano)
-    J.fin, J.gano, J.fin_en = true, gano, A.reloj
-    local clave = "record_" .. J.actual.id
-    J.nuevo_record = J.puntos > J.record(J.actual.id)
-    if J.nuevo_record then G[clave] = J.puntos; A.sucio = true end
-    if en_vivo then reaccion(gano and "jugada" or "fallo", 4, 0.15) end
-end
-
-local MOTOR = {}
-
-function MOTOR.st_inicio() J.x, J.y, J.vida, J.ola, J.malos, J.mira, J.golpe, J.giro = 0.5, 0.6, 100, 0, {}, 1, 0, 0 end
-function MOTOR.st(dt, e)
-    J.x, J.y = limitar(J.x + e.x * 0.32 * dt, 0.03, 0.97), limitar(J.y + e.y * 0.35 * dt, 0.35, 0.95)
-    if math.abs(e.x) > 0.1 then J.mira = e.x > 0 and 1 or -1 end
-    J.golpe, J.giro = math.max(0, J.golpe - dt), math.max(0, J.giro - dt)
-    local alcance, dano, todos = 0, 0, false
-    if e.a and J.golpe == 0 then J.golpe, alcance, dano = 0.28, 0.085, 1 end
-    if e.b and J.giro == 0 then J.giro, alcance, dano, todos = 2.5, 0.12, 2, true end
-    if #J.malos == 0 then
-        J.ola = J.ola + 1
-        for i = 1, 2 + J.ola do
-            local lado = i % 2 == 0 and 1 or 0
-            table.insert(J.malos, { x = lado * 1.1 - 0.05 + (lado * 2 - 1) * i * 0.05, y = 0.4 + math.random() * 0.5, vida = 2 + math.floor(J.ola / 3), v = 0.05 + math.random() * 0.05 + J.ola * 0.004, pega = 0 })
-        end
-    end
-    for i = #J.malos, 1, -1 do
-        local m = J.malos[i]
-        local dx, dy = J.x - m.x, J.y - m.y
-        local d = math.sqrt(dx * dx + dy * dy)
-        m.golpeado = math.max(0, (m.golpeado or 0) - dt)
-        if m.golpeado > 0 then m.x = m.x - m.empuje * dt * 0.35
-        elseif d > 0.05 then m.x, m.y = m.x + dx / d * m.v * dt, m.y + dy / d * m.v * dt
-        else
-            m.pega = m.pega + dt
-            if m.pega > 0.7 then m.pega = 0; J.vida = J.vida - 7; J.dolor = A.reloj end
-        end
-        if alcance > 0 and d < alcance and math.abs(dy) < 0.09 and (todos or -dx * J.mira > -0.02) then
-            m.vida, m.golpeado, m.empuje = m.vida - dano, 0.25, dx > 0 and 1 or -1
-            if m.vida <= 0 then table.remove(J.malos, i); J.punto(10) end
-        end
-    end
-    if J.vida <= 0 then J.vida = 0; J.perder(false) end
-end
-
-function MOTOR.tj_inicio() J.x, J.y, J.vida, J.malos, J.balas, J.pasado, J.energia, J.sale, J.tiro, J.ax, J.ay = 0.5, 0.5, 5, {}, {}, {}, 1, 1, 0, 1, 0 end
-function MOTOR.tj(dt, e)
-    J.jugado = (J.jugado or 0) + dt
-    if e.b and J.energia >= 1 and #J.pasado > 5 then -- volver 3 segundos atras
-        local p = J.pasado[1]
-        J.x, J.y, J.vida = p[1], p[2], math.max(J.vida, p[3])
-        J.pasado, J.energia, J.destello = {}, 0, A.reloj
-        for _, m in ipairs(J.malos) do m.lento = 2.5 end
-    end
-    J.energia = math.min(1, J.energia + dt / 9)
-    J.x, J.y = limitar(J.x + e.x * 0.33 * dt, 0.02, 0.98), limitar(J.y + e.y * 0.33 * J.razon * dt, 0.03, 0.97)
-    J.muestra = (J.muestra or 0) - dt
-    if J.muestra <= 0 then
-        J.muestra = 0.1
-        table.insert(J.pasado, { J.x, J.y, J.vida })
-        if #J.pasado > 30 then table.remove(J.pasado, 1) end
-    end
-    J.ax, J.ay = e.ax, e.ay
-    J.tiro = math.max(0, J.tiro - dt)
-    if e.fuego and J.tiro == 0 then
-        J.tiro = 0.14
-        table.insert(J.balas, { J.x, J.y, J.ax * 0.95, J.ay * 0.95 * J.razon })
-    end
-    J.sale = J.sale - dt
-    if J.sale <= 0 and #J.malos < 26 then
-        J.sale = math.max(0.35, 1.5 - J.jugado * 0.012)
-        local l = math.random(1, 4)
-        table.insert(J.malos, { x = l == 1 and 0 or l == 2 and 1 or math.random(), y = l == 3 and 0 or l == 4 and 1 or math.random(), v = 0.06 + math.random() * 0.05 + J.jugado * 0.0005, lento = 0 })
-    end
-    for i = #J.balas, 1, -1 do
-        local b = J.balas[i]
-        b[1], b[2] = b[1] + b[3] * dt, b[2] + b[4] * dt
-        local fuera = b[1] < 0 or b[1] > 1 or b[2] < 0 or b[2] > 1
-        for n = #J.malos, 1, -1 do
-            local m = J.malos[n]
-            if not fuera and math.abs(m.x - b[1]) < 0.02 and math.abs(m.y - b[2]) < 0.02 * J.razon then
-                table.remove(J.malos, n)
-                J.punto(5)
-                fuera = true
-            end
-        end
-        if fuera then table.remove(J.balas, i) end
-    end
-    for n = #J.malos, 1, -1 do
-        local m = J.malos[n]
-        local dx, dy = J.x - m.x, (J.y - m.y) / J.razon
-        local d = math.max(0.001, math.sqrt(dx * dx + dy * dy))
-        m.lento = math.max(0, m.lento - dt)
-        local v = m.v * (m.lento > 0 and 0.25 or 1)
-        m.x, m.y = m.x + dx / d * v * dt, m.y + dy / d * v * J.razon * dt
-        if d < 0.022 then
-            table.remove(J.malos, n)
-            J.vida, J.dolor = J.vida - 1, A.reloj
-            if J.vida <= 0 then J.perder(false); return end
-        end
-    end
-end
-
-function MOTOR.bf_inicio() J.malos, J.tiempo, J.balas, J.recarga, J.sale = {}, 60, 6, 0, 0.5 end
-function MOTOR.bf(dt, e)
-    J.tiempo = J.tiempo - dt
-    if J.recarga > 0 then
-        J.recarga = J.recarga - dt
-        if J.recarga <= 0 then J.balas = 6 end
-    elseif e.recargar and J.balas < 6 then J.recarga = 0.9 end
-    J.sale = J.sale - dt
-    if J.sale <= 0 then
-        J.sale = 0.5 + math.random() * 0.9
-        local lado, lejos = math.random(0, 1), math.random(1, 3)
-        local r = math.random()
-        table.insert(J.malos, { x = lado * 1.2 - 0.1, y = 0.42 + lejos * 0.13, t = 0.45 + lejos * 0.28, v = (1 - lado * 2) * (0.12 + math.random() * 0.14), tipo = r < 0.16 and "flamenco" or r < 0.3 and "dorado" or "ciervo" })
-    end
-    local dio = false
-    if e.disparo then
-        if J.balas > 0 and J.recarga <= 0 then
-            J.balas, J.fogonazo = J.balas - 1, A.reloj
-            for i = #J.malos, 1, -1 do
-                local m = J.malos[i]
-                if not dio and math.abs(m.x - e.mx) < 0.045 * m.t and e.my < m.y + 0.01 and e.my > m.y - 0.15 * m.t then
-                    dio = true
-                    table.remove(J.malos, i)
-                    if m.tipo == "flamenco" then J.puntos, J.tiempo = math.max(0, J.puntos - 30), J.tiempo - 5
-                    else J.punto(m.tipo == "dorado" and 50 or math.floor(20 / m.t)) end
-                end
-            end
-        elseif J.recarga <= 0 then J.recarga = 0.9 end
-    end
-    for i = #J.malos, 1, -1 do
-        local m = J.malos[i]
-        m.x = m.x + m.v * dt
-        if m.x < -0.15 or m.x > 1.15 then table.remove(J.malos, i) end
-    end
-    if J.tiempo <= 0 then J.tiempo = 0; J.perder(J.puntos >= 200) end
-end
-
--- Plataformas: { x, y, ancho, tipo }  tipo 0 siempre, 1 solo con luz, 2 solo en sombra. La puerta va en { x, y }.
-local NIVELES = {
-    { puerta = { 0.92, 0.62 }, { 0, 0.85, 0.3, 0 }, { 0.36, 0.76, 0.16, 1 }, { 0.58, 0.69, 0.14, 2 }, { 0.8, 0.62, 0.2, 0 } },
-    { puerta = { 0.06, 0.29 }, { 0, 0.88, 0.22, 0 }, { 0.3, 0.8, 0.13, 2 }, { 0.5, 0.71, 0.13, 1 }, { 0.72, 0.62, 0.14, 2 }, { 0.5, 0.51, 0.13, 1 }, { 0.28, 0.4, 0.13, 2 }, { 0, 0.29, 0.18, 0 } },
-    { puerta = { 0.93, 0.3 }, { 0, 0.9, 0.16, 0 }, { 0.22, 0.79, 0.09, 1 }, { 0.38, 0.79, 0.09, 2 }, { 0.54, 0.7, 0.09, 1 }, { 0.7, 0.6, 0.09, 2 }, { 0.54, 0.48, 0.09, 1 }, { 0.7, 0.38, 0.09, 2 }, { 0.86, 0.3, 0.14, 0 } },
-    { puerta = { 0.5, 0.2 }, { 0.42, 0.9, 0.16, 0 }, { 0.2, 0.8, 0.1, 2 }, { 0.02, 0.69, 0.1, 1 }, { 0.2, 0.57, 0.1, 2 }, { 0.42, 0.5, 0.1, 1 }, { 0.64, 0.42, 0.1, 2 }, { 0.84, 0.32, 0.1, 1 }, { 0.63, 0.24, 0.08, 2 }, { 0.44, 0.2, 0.12, 0 } },
-}
-function MOTOR.tl_nivel(n)
-    local l = NIVELES[n]
-    J.nivel, J.x, J.y, J.vy, J.luz, J.suelo = n, l[1][1] + 0.05, l[1][2], 0, true, true
-end
-function MOTOR.tl_inicio() J.vida, J.jugado = 5, 0; MOTOR.tl_nivel(1) end
-function MOTOR.tl(dt, e)
-    J.jugado = J.jugado + dt
-    local l = NIVELES[J.nivel]
-    if e.b then J.luz = not J.luz end
-    J.x = limitar(J.x + e.x * 0.26 * dt, 0.01, 0.99)
-    if e.a and J.suelo then J.vy = -0.72 end
-    local antes = J.y
-    J.vy = math.min(1.1, J.vy + 1.75 * dt)
-    J.y, J.suelo = J.y + J.vy * dt, false
-    for _, p in ipairs(l) do
-        local firme = p[4] == 0 or (p[4] == 1) == J.luz
-        if firme and J.vy >= 0 and antes <= p[2] + 0.004 and J.y >= p[2] and J.x > p[1] - 0.008 and J.x < p[1] + p[3] + 0.008 then
-            J.y, J.vy, J.suelo = p[2], 0, true
-        end
-    end
-    if J.y > 1.1 then
-        J.vida, J.dolor = J.vida - 1, A.reloj
-        if J.vida <= 0 then J.perder(false) else MOTOR.tl_nivel(J.nivel) end
-    elseif math.abs(J.x - l.puerta[1]) < 0.02 and math.abs(J.y - l.puerta[2]) < 0.05 then
-        J.punto(math.max(20, 120 - math.floor(J.jugado)))
-        J.jugado = 0
-        if J.nivel == #NIVELES then J.perder(true) else MOTOR.tl_nivel(J.nivel + 1) end
-    end
-end
-
-function J.empezar(juego)
-    J.actual, J.puntos, J.fin, J.gano, J.dolor, J.jugado, J.destello, J.fogonazo = juego, 0, false, false, nil, 0, nil, nil
-    MOTOR[juego.id .. "_inicio"]()
-    OS.rehacer = true
-end
-
--- Lee teclado y mando, y mueve el juego. Devuelve false si el jugador quiere salir.
-function J.atender(dt, clic)
-    if pulsa("BACKSPACE", "CIRCLE") then J.actual, J.zona = nil, nil; OS.rehacer = true; return end
-    local z = J.zona
-    if not z then return end
-    J.razon = z.w / z.h
-    local e = { x = vise.input.pad_axis("LX"), y = -vise.input.pad_axis("LY") }
-    if math.abs(e.x) < 0.15 then e.x = 0 end
-    if math.abs(e.y) < 0.15 then e.y = 0 end
-    if mantiene("A", "DPAD_LEFT") or vise.input.is_down("LEFT") then e.x = -1 elseif mantiene("D", "DPAD_RIGHT") or vise.input.is_down("RIGHT") then e.x = 1 end
-    if mantiene("W", "DPAD_UP") or vise.input.is_down("UP") then e.y = -1 elseif mantiene("S", "DPAD_DOWN") or vise.input.is_down("DOWN") then e.y = 1 end
-    local rx, ry = vise.input.pad_axis("RX"), -vise.input.pad_axis("RY")
-    local id = J.actual.id
-    if id == "bf" then OS.cx, OS.cy = OS.cx + (e.x + rx) * 900 * dt, OS.cy + (e.y + ry) * 900 * dt end
-    OS.cx, OS.cy = limitar(OS.cx, z.x, z.x + z.w), limitar(OS.cy, z.y, z.y + z.h)
-    e.mx, e.my = (OS.cx - z.x) / z.w, (OS.cy - z.y) / z.h
-    if rx * rx + ry * ry > 0.1 then e.ax, e.ay = rx, ry
-    else e.ax, e.ay = OS.cx - (z.x + (J.x or 0.5) * z.w), OS.cy - (z.y + (J.y or 0.5) * z.h) end
-    local largo = math.max(0.001, math.sqrt(e.ax * e.ax + e.ay * e.ay))
-    e.ax, e.ay = e.ax / largo, e.ay / largo
-    e.a = pulsa("SPACE", "CROSS") or pulsa("ENTER") or clic
-    e.b = vise.input.just_pressed("E") or vise.input.pad_just_pressed("L1") or vise.input.pad_just_pressed("TRIANGLE")
-    e.disparo = clic or pulsa("ENTER", "CROSS") or pulsa("SPACE", "R2")
-    if clic then J.fuego_hasta = A.reloj + 0.35 end
-    e.fuego = A.reloj < (J.fuego_hasta or 0) or mantiene("SPACE", "R2") or rx * rx + ry * ry > 0.1
-    e.recargar = pulsa("R", "SQUARE")
-    if J.fin then
-        if A.reloj > J.fin_en + 0.7 and e.a then J.empezar(J.actual) end
-        return
-    end
-    MOTOR[id](dt, e)
-end
 
 -- 8f. SISTEMA DE LA PC -------------------------------------------------------
 -- OS.armar prepara una lista de cosas para dibujar y botones; la pantalla solo la pinta.
@@ -2138,6 +1919,8 @@ local APPS = {
     { "sahara", "Sahara", "sahara" }, { "mipc", "Informacion del sistema", "mipc" }, { "ajustes", "Configuracion", "ajustes" } }
 local APP = {}
 for _, a in ipairs(APPS) do APP[a[1]] = a end
+for _, g in ipairs(JUEGOS) do APP["web:" .. g.id] = { "web:" .. g.id, g.nombre, "juegos", true } end
+local function es_juego(app) return APP[app] ~= nil and APP[app][4] == true end
 local AZUL, GRIS = { 0.0, 0.42, 0.80 }, { 0.20, 0.20, 0.21 }
 
 local function c(x, y, w, h, r, g, b, a, redondo) table.insert(OS.lista, { 1, x, y, w, h, r, g, b, a or 1, redondo or 0 }) end
@@ -2156,14 +1939,16 @@ local function decir_nota(texto) OS.nota, OS.nota_hasta = texto, A.reloj + 4 end
 function OS.ir(app)
     if OS.app:sub(1, 4) == "web:" then OS.mandar({ cmd = "ocultar" }) end
     if OS.app == "canal" then V.cerrar() end
-    J.actual, J.zona, OS.inicio = nil, nil, false
+    OS.inicio = false
     if app == "apagar" then OS.apagar(true); return end
     OS.app, OS.rehacer, OS.web_error, OS.hueco = app, true, nil, nil
     if app:sub(1, 4) == "web:" and OS.web_listo then
         OS.web_pide = A.reloj
-        OS.musica = true
+        OS.musica = not es_juego(app)
         OS.enviado = nil
-        OS.mandar({ cmd = "abrir", app = app:sub(5), x = 0, y = 40 / 1080, w = 1, h = 986 / 1080 })
+        -- En directo, a la derecha del juego van tu camara y el chat.
+        OS.lado = es_juego(app) and en_vivo and 400 or 0
+        OS.mandar({ cmd = "abrir", app = app:sub(5), x = 0, y = 40 / 1080, w = 1 - OS.lado / OS.W, h = 986 / 1080 })
     end
 end
 
@@ -2183,7 +1968,6 @@ function OS.apagar(levantar)
         OS.mandar({ cmd = "os", v = 0 })
     end
     V.cerrar()
-    J.actual, J.zona = nil, nil
     OS.abierto, OS.app, OS.lista, OS.botones, OS.hueco, OS.inicio = false, "escritorio", {}, {}, nil, false
     CAM.quitar(levantar and not CAM.lejos and 400 or 0)
     CAM.lejos = false
@@ -2227,7 +2011,7 @@ function OS.barra()
     boton(x, y + 5, 46, 44, nil, function() OS.inicio = not OS.inicio end)
     for i, id in ipairs(fijos) do
         local xx = x + i * 52
-        local si = OS.app == id or (id == "tuich" and (OS.app == "canal" or OS.app == "explorar"))
+        local si = OS.app == id or (id == "juegos" and es_juego(OS.app)) or (id == "tuich" and (OS.app == "canal" or OS.app == "explorar"))
         if si then
             c(xx, y + 5, 46, 44, 0.2, 0.21, 0.23, 1, 5)
             c(xx + 14, y + 47, 18, 3, 0.35, 0.68, 1, 1, 1)
@@ -2288,7 +2072,14 @@ end
 
 function P.web()
     local W, a = OS.W, APP[OS.app]
-    OS.marco(a[2], a[3])
+    local lado = es_juego(OS.app) and OS.lado or 0
+    local hueco = lado > 0 and en_vivo and { x = W - lado + 10, y = 50, w = lado - 20, h = 240 } or nil
+    OS.marco(a[2], a[3], hueco)
+    if hueco then
+        t(W - lado + 22, 60, "Tu", 13, 1, 1, 1, 0.8, 1)
+        OS.chat(W - lado + 10, 300, lado - 20, 716, mensajes)
+    end
+    W = W - lado
     if not OS.web_listo then
         t(W / 2, 430, "Falta el complemento en-vivo-web.asi", 26, 1, 1, 1, 1, 1, 1)
         t(W / 2, 480, "Cierra el juego y vuelve a entrar para que se cargue", 17, 0.75, 0.75, 0.77, 1, 0, 1)
@@ -2527,33 +2318,19 @@ end
 
 function P.juegos()
     local W = OS.W
-    local k = J.actual
-    if not k then
-        OS.marco("JoySystem", "juegos")
-        t(60, 80, "Tus juegos", 28, 1, 1, 1, 1, 2)
-        local w = (W - 120 - 3 * 24) / 4
-        for i, g in ipairs(JUEGOS) do
-            local x, q = 60 + (i - 1) * (w + 24), g.color
-            img("juego_" .. g.id, x, 150, w, w * 1.3)
-            local y = 150 + w * 1.3
-            t(x, y + 16, g.nombre, 20, 1, 1, 1, 1, 2)
-            t(x, y + 46, g.genero, 15, 0.7, 0.7, 0.74)
-            t(x + w, y + 46, "Record " .. J.record(g.id), 15, 0.7, 0.7, 0.74, 1, 0, 2)
-            boton(x, 150, w, w * 1.3 + 76, nil, function() J.empezar(g) end)
-        end
-        return
+    OS.marco("JoySystem", "juegos")
+    t(60, 66, "Tus juegos", 28, 1, 1, 1, 1, 2)
+    t(W - 60, 76, "Para salir de un juego: Inicio, o mantener Circulo", 15, 0.7, 0.7, 0.74, 1, 0, 2)
+    local w = (W - 120 - 3 * 24) / 4
+    local alto = w * 0.8
+    for i, g in ipairs(JUEGOS) do
+        local x, y = 60 + ((i - 1) % 4) * (w + 24), 122 + math.floor((i - 1) / 4) * (alto + 92)
+        img("juego_" .. g.id, x, y, w, alto)
+        t(x, y + alto + 10, g.nombre, 19, 1, 1, 1, 1, 2)
+        t(x, y + alto + 38, g.genero, 14, 0.7, 0.7, 0.74)
+        t(x + w, y + alto + 38, g.autor, 14, 0.7, 0.7, 0.74, 1, 0, 2)
+        boton(x, y, w, alto + 64, nil, function() OS.ir("web:" .. g.id) end)
     end
-    -- Mientras transmites, a la derecha van tu camara y el chat.
-    local lado = en_vivo and 400 or 0
-    local z = { x = 0, y = 40, w = W - lado, h = 950 }
-    J.zona = z
-    local hueco = en_vivo and { x = W - lado + 10, y = 50, w = lado - 20, h = 240 } or nil
-    OS.marco(k.nombre, "juegos", hueco)
-    if hueco then
-        t(W - lado + 22, 60, "Tu", 13, 1, 1, 1, 0.8, 1)
-        OS.chat(W - lado + 10, 300, lado - 20, 716, mensajes)
-    end
-    t(z.w / 2, 1000, k.ayuda, 14, 0.75, 0.75, 0.78, 1, 0, 1)
 end
 
 function P.sahara()
@@ -2734,11 +2511,20 @@ function OS.atender(dt)
     for _, k in ipairs(QUIETO) do N("PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, k, true) end
     if A.reloj < OS.nace + 2.6 then OS.raton = nil; return end -- pantalla de arranque
     if vise.input.just_pressed(AJUSTES.tecla_menu) then
-        if OS.app ~= "escritorio" then OS.ir("escritorio") else OS.apagar(true); return end
+        if OS.app ~= "escritorio" then OS.ir(es_juego(OS.app) and "juegos" or "escritorio") else OS.apagar(true); return end
     end
     local web = OS.app:sub(1, 4) == "web:" and OS.web_visible
     local ex, ey = vise.input.pad_axis("LX"), vise.input.pad_axis("LY")
-    if web then
+    if web and es_juego(OS.app) then
+        -- El juego lee el mando por su cuenta. Con L1 apretado, el mando mueve el raton para tocar sus menus.
+        if vise.input.pad_is_down("L1") then
+            if math.abs(ex) + math.abs(ey) > 0.08 then OS.mandar({ cmd = "mover", x = ex * math.abs(ex) * 1300 * dt, y = -ey * math.abs(ey) * 1300 * dt }) end
+            if vise.input.pad_just_pressed("CROSS") then OS.mandar({ cmd = "clic" }) end
+        end
+        OS.salir = vise.input.pad_is_down("CIRCLE") and (OS.salir or 0) + dt or 0
+        if OS.salir > 1.2 then OS.salir = 0; OS.ir("juegos") end
+        if en_vivo and cada("jugada_web", 14) then reaccion(math.random() < 0.7 and "jugada" or "fallo", 3, 0.12) end
+    elseif web then
         -- El mando mueve el raton real sobre la pagina.
         if math.abs(ex) + math.abs(ey) > 0.08 then OS.mandar({ cmd = "mover", x = ex * math.abs(ex) * 1300 * dt, y = -ey * math.abs(ey) * 1300 * dt }) end
         local ry = vise.input.pad_axis("RY")
@@ -2752,34 +2538,21 @@ function OS.atender(dt)
             clic = OS.raton.clic > 0
             OS.raton = nil
         end
-        if J.actual and J.zona and not OS.inicio then
-            -- Fuera de la zona de juego el raton sigue siendo el del escritorio.
-            local z = J.zona
-            if clic and J.actual.id ~= "bf" and (OS.cy < z.y or OS.cy > z.y + z.h) then
-                local b = OS.bajo_cursor()
-                if b then b.accion(); OS.rehacer = true end
-            else
-                local cx, cy = OS.cx, OS.cy
-                J.atender(dt, clic)
-                if J.actual and J.actual.id ~= "bf" then OS.cx, OS.cy = limitar(cx, 0, OS.W), limitar(cy, 0, 1080) end
-            end
-        else
-            if math.abs(ex) + math.abs(ey) > 0.08 then OS.cx, OS.cy = OS.cx + ex * math.abs(ex) * 1500 * dt, OS.cy - ey * math.abs(ey) * 1500 * dt end
-            clic = clic or pulsa("ENTER", "CROSS") or vise.input.just_pressed("SPACE")
-            if pulsa("UP", "DPAD_UP") then OS.saltar(0, -1) end
-            if pulsa("DOWN", "DPAD_DOWN") then OS.saltar(0, 1) end
-            if pulsa("LEFT", "DPAD_LEFT") then OS.saltar(-1, 0) end
-            if pulsa("RIGHT", "DPAD_RIGHT") then OS.saltar(1, 0) end
-            OS.cx, OS.cy = limitar(OS.cx, 0, OS.W), limitar(OS.cy, 0, 1080)
-            if clic then
-                local b = OS.bajo_cursor()
-                if b then b.accion(); OS.rehacer = true; A.saldo = mover_dinero(0) end
-                if not OS.abierto then return end
-            elseif pulsa("BACKSPACE", "CIRCLE") then
-                if OS.inicio then OS.inicio, OS.rehacer = false, true
-                elseif OS.app == "escritorio" then OS.apagar(true); return
-                else OS.ir(OS.app == "canal" and "explorar" or "escritorio") end
-            end
+        if math.abs(ex) + math.abs(ey) > 0.08 then OS.cx, OS.cy = OS.cx + ex * math.abs(ex) * 1500 * dt, OS.cy - ey * math.abs(ey) * 1500 * dt end
+        clic = clic or pulsa("ENTER", "CROSS") or vise.input.just_pressed("SPACE")
+        if pulsa("UP", "DPAD_UP") then OS.saltar(0, -1) end
+        if pulsa("DOWN", "DPAD_DOWN") then OS.saltar(0, 1) end
+        if pulsa("LEFT", "DPAD_LEFT") then OS.saltar(-1, 0) end
+        if pulsa("RIGHT", "DPAD_RIGHT") then OS.saltar(1, 0) end
+        OS.cx, OS.cy = limitar(OS.cx, 0, OS.W), limitar(OS.cy, 0, 1080)
+        if clic then
+            local b = OS.bajo_cursor()
+            if b then b.accion(); OS.rehacer = true; A.saldo = mover_dinero(0) end
+            if not OS.abierto then return end
+        elseif pulsa("BACKSPACE", "CIRCLE") then
+            if OS.inicio then OS.inicio, OS.rehacer = false, true
+            elseif OS.app == "escritorio" then OS.apagar(true); return
+            else OS.ir(OS.app == "canal" and "explorar" or es_juego(OS.app) and "juegos" or "escritorio") end
         end
     end
     if OS.rehacer or A.reloj > (OS.proximo or 0) then OS.armar() end
@@ -2788,7 +2561,7 @@ function OS.atender(dt)
         V.atender(OS.hueco)
     elseif OS.hueco then
         CAM.lejos = false
-        CAM.directo(OS.hueco, OS.app == "juegos")
+        CAM.directo(OS.hueco, es_juego(OS.app))
     end
     if OS.musica and en_vivo and not OS.silencio and cada("musica", 45) then reaccion("musica", 2, 0.05) end
 end
@@ -2810,7 +2583,7 @@ if vise.events then
             OS.web_visible = m.visible == true
             -- Se cerro desde el navegador (Inicio, clic fuera o la X): vuelve al escritorio.
             if antes and not OS.web_visible and not OS.web_error and OS.app:sub(1, 4) == "web:" and A.reloj > (OS.web_pide or 0) + 0.5 then
-                OS.app, OS.rehacer = "escritorio", true
+                OS.app, OS.rehacer = es_juego(OS.app) and "juegos" or "escritorio", true
             end
         end
         OS.rehacer = true
@@ -3259,23 +3032,7 @@ Prometo que manana empiezo temprano=I promise I'll start early tomorrow
 Hola! Saludos desde mi setup=Hi! Greetings from my setup
 Dono $50=Donated $50
 Tu=You
-Pelea=Brawler
 Disparos=Shooter
-Caza=Hunting
-Plataformas=Platformer
-A D W S o stick: moverte     Espacio o X: golpear     E o Triangulo: patada giratoria=A D W S or stick: move     Space or X: punch     E or Triangle: spin kick
-W A S D o stick: moverte     Raton o stick derecho: apuntar     Clic o R2: disparar     E o L1: rebobinar=W A S D or stick: move     Mouse or right stick: aim     Click or R2: shoot     E or L1: rewind
-Raton o stick: apuntar     Clic o X: disparar     R o Cuadrado: recargar     No le des al flamenco=Mouse or stick: aim     Click or X: shoot     R or Square: reload     Don't hit the flamingo
-A D o stick: moverte     Espacio o X: saltar     E o L1: cambiar entre luz y sombra=A D or stick: move     Space or X: jump     E or L1: switch between light and shadow
-Lo lograste=You did it
-Fin del juego=Game over
-Nuevo record=New record
-Enter o X para jugar otra vez, Borrar o Circulo para salir=Enter or X to play again, Backspace or Circle to leave
-LUZ=LIGHT
-SOMBRA=SHADOW
-Rebobinar listo=Rewind ready
-Rebobinar=Rewind
-Recargando...=Reloading...
 Bahia de noche=Bay at night
 Dunas=Dunes
 Oceano profundo=Deep ocean
@@ -3382,6 +3139,11 @@ X / Enter elegir     O / Borrar volver=X / Enter select     O / Backspace back
 Izq/Der girar    Arr/Aba distancia    L1 o Shift + Arr/Aba altura    X o Enter poner    O o Borrar cancelar=Left/Right rotate    Up/Down distance    L1 or Shift + Up/Down height    X or Enter place    O or Backspace cancel
 R1 o Tab otra pieza    Cruceta o flechas mover    Cuadrado o Shift: girar y altura    Triangulo o Supr: original    X o Enter guardar=R1 or Tab next piece    D-pad or arrows move    Square or Shift: rotate and height    Triangle or Del: reset    X or Enter save
 Rendimiento=Performance
+Carreras=Racing
+Conducir=Driving
+Explorar en auto=Drive and explore
+Disparos en linea=Online shooter
+Para salir de un juego: Inicio, o mantener Circulo=To leave a game: Home, or hold Circle
 ]], "[^\n]+") do
     local a, b = linea:match("^(.-)=(.*)$")
     if a then INGLES[a] = b end
@@ -3411,10 +3173,6 @@ local TROZOS = {
     { ", pero se fue gente", ", but some viewers left" },
     { "Anuncio: +", "Ad: +" },
     { "Colaboracion con ", "Collab with " },
-    { "Puntos ", "Score " },
-    { "Nivel ", "Level " },
-    { "Vidas ", "Lives " },
-    { "Ola ", "Wave " },
     { "(sigues)", "(following)" },
     { "COLOCAR SETUP: camina y mira donde lo quieres", "PLACE SETUP: walk and look where you want it" },
     { "MOVIENDO: ", "MOVING: " },
@@ -3594,164 +3352,6 @@ local function dibujar_entrega(ancho)
     end
 end
 
-local PINTAR = {} -- como se ve cada juego del JoySystem
-
-function PINTAR.persona(x, y, s, r, g, b, mira, puno)
-    caja(x - 13 * s, y - 34 * s, 10 * s, 34 * s, 0.16, 0.17, 0.22, 1, 3)
-    caja(x + 3 * s, y - 34 * s, 10 * s, 34 * s, 0.16, 0.17, 0.22, 1, 3)
-    caja(x - 16 * s, y - 78 * s, 32 * s, 46 * s, r, g, b, 1, 6)
-    caja(x - 11 * s, y - 104 * s, 22 * s, 24 * s, r * 0.5 + 0.35, g * 0.5 + 0.28, b * 0.5 + 0.2, 1, 9)
-    caja(mira > 0 and x or x - (puno and 46 or 22) * s, y - 70 * s, (puno and 46 or 22) * s, 10 * s, r * 0.8, g * 0.8, b * 0.8, 1, 4)
-end
-
-function PINTAR.st(z)
-    vise.ui.draw_rect_gradient(z.x * E, z.y * E, z.w * E, z.h * 0.36 * E, 0.05, 0.07, 0.14, 1, 0.2, 0.13, 0.2, 1, 1)
-    for i = 0, 8 do -- edificios
-        local w = z.w / 9
-        local h = z.h * (0.14 + (i * 37 % 11) * 0.014)
-        caja(z.x + i * w, z.y + z.h * 0.36 - h, w - 6, h, 0.07, 0.08, 0.11, 1, 0)
-        for k = 0, 2 do caja(z.x + i * w + 18 + k * 40, z.y + z.h * 0.36 - h + 22, 14, 18, 0.75, 0.62, 0.3, (i + k) % 3 == 0 and 0.8 or 0.12, 0) end
-    end
-    caja(z.x, z.y + z.h * 0.32, z.w, z.h * 0.68, 0.17, 0.175, 0.19, 1, 0)
-    caja(z.x, z.y + z.h * 0.32, z.w, 10, 0.3, 0.3, 0.32, 1, 0)
-    for i = 0, 6 do caja(z.x + z.w * (0.03 + i * 0.145), z.y + z.h * 0.66, z.w * 0.07, 6, 0.55, 0.5, 0.25, 0.5, 0) end
-    local orden = { { x = J.x, y = J.y, yo = true } }
-    for _, m in ipairs(J.malos) do table.insert(orden, m) end
-    table.sort(orden, function(a, b) return a.y < b.y end)
-    for _, m in ipairs(orden) do
-        local s = 0.9 + m.y * 0.75
-        local x, y = z.x + m.x * z.w, z.y + m.y * z.h
-        if m.x < 0.03 or m.x > 0.97 then x = nil end -- todavia fuera de la calle
-        if not x then -- nada
-        elseif m.yo then
-            caja(x - 24 * s, y - 5, 48 * s, 9, 0, 0, 0, 0.35, 5)
-            local dolor = J.dolor and A.reloj - J.dolor < 0.15
-            if J.giro > 2.2 then caja(x - 70 * s, y - 60 * s, 140 * s, 12 * s, 1, 1, 1, 0.45, 6) end
-            PINTAR.persona(x, y, s, dolor and 1 or 0.75, dolor and 0.5 or 0.2, 0.18, J.mira, J.golpe > 0.14)
-        else
-            caja(x - 24 * s, y - 5, 48 * s, 9, 0, 0, 0, 0.35, 5)
-            local g = m.golpeado and m.golpeado > 0
-            PINTAR.persona(x, y, s, g and 1 or 0.35, g and 1 or 0.5, g and 1 or 0.28, J.x > m.x and 1 or -1, true)
-        end
-    end
-    caja(z.x + 24, z.y + 24, 304, 20, 0, 0, 0, 0.6, 3)
-    caja(z.x + 26, z.y + 26, math.max(1, 3 * J.vida), 16, 0.8, 0.2, 0.16, 1, 2)
-    letras(z.x + 24, z.y + 52, "Ola " .. J.ola, 16, 1, 1, 1, 1, 1)
-end
-
-function PINTAR.tj(z)
-    caja(z.x, z.y, z.w, z.h, 0.03, 0.05, 0.08, 1, 0)
-    for i = 1, 15 do caja(z.x + z.w * i / 16, z.y, 1, z.h, 0.1, 0.3, 0.38, 0.35, 0) end
-    for i = 1, 8 do caja(z.x, z.y + z.h * i / 9, z.w, 1, 0.1, 0.3, 0.38, 0.35, 0) end
-    for i = 1, #J.pasado, 4 do local p = J.pasado[i]; caja(z.x + p[1] * z.w - 5, z.y + p[2] * z.h - 5, 10, 10, 0.2, 0.8, 1, 0.12 + i * 0.008, 5) end
-    for _, b in ipairs(J.balas) do caja(z.x + b[1] * z.w - 5, z.y + b[2] * z.h - 5, 10, 10, 1, 0.92, 0.5, 1, 5) end
-    for _, m in ipairs(J.malos) do
-        local x, y = z.x + m.x * z.w, z.y + m.y * z.h
-        local f = m.lento > 0
-        caja(x - 17, y - 17, 34, 34, f and 0.3 or 0.85, f and 0.5 or 0.2, f and 0.9 or 0.3, 1, 7)
-        caja(x - 8, y - 6, 16, 6, 0.05, 0.05, 0.08, 1, 2)
-    end
-    local x, y = z.x + J.x * z.w, z.y + J.y * z.h
-    local dolor = J.dolor and A.reloj - J.dolor < 0.2
-    for i = 2, 5 do caja(x + J.ax * i * 8 - 4, y + J.ay * i * 8 - 4, 8, 8, 0.8, 0.85, 0.9, 1, 3) end
-    caja(x - 18, y - 18, 36, 36, dolor and 1 or 0.15, dolor and 0.4 or 0.75, dolor and 0.4 or 0.9, 1, 18)
-    if J.destello and A.reloj - J.destello < 0.4 then caja(z.x, z.y, z.w, z.h, 0.4, 0.8, 1, 0.5 - (A.reloj - J.destello) * 1.2, 0) end
-    for i = 1, J.vida do caja(z.x + 24 + (i - 1) * 30, z.y + 24, 22, 22, 0.85, 0.25, 0.3, 1, 6) end
-    caja(z.x + 24, z.y + 60, 180, 8, 0.15, 0.2, 0.25, 1, 4)
-    caja(z.x + 24, z.y + 60, math.max(1, 180 * J.energia), 8, 0.3, 0.8, 1, 1, 4)
-    letras(z.x + 24, z.y + 74, J.energia >= 1 and "Rebobinar listo" or "Rebobinar", 13, 0.7, 0.85, 0.95)
-end
-
-function PINTAR.bf(z)
-    vise.ui.draw_rect_gradient(z.x * E, z.y * E, z.w * E, z.h * 0.55 * E, 0.93, 0.62, 0.36, 1, 0.98, 0.83, 0.6, 1, 1)
-    caja(z.x + z.w * 0.68, z.y + z.h * 0.14, 90, 90, 1, 0.94, 0.75, 1, 45)
-    for i = 0, 13 do -- arboles lejanos
-        local h = 90 + (i * 53 % 70)
-        caja(z.x + z.w * i / 14, z.y + z.h * 0.5 - h, z.w / 14 + 6, h + 10, 0.36, 0.4, 0.24, 1, 26)
-    end
-    caja(z.x, z.y + z.h * 0.5, z.w, z.h * 0.5, 0.42, 0.42, 0.2, 1, 0)
-    for f = 1, 3 do
-        caja(z.x, z.y + z.h * (0.42 + f * 0.13), z.w, z.h * 0.14, 0.40 - f * 0.05, 0.42 - f * 0.045, 0.19 - f * 0.02, 1, 0)
-        for _, m in ipairs(J.malos) do
-            if math.abs(m.y - (0.42 + f * 0.13)) < 0.01 then
-                local x, s = z.x + m.x * z.w, m.t * 1.5
-                local y, d = z.y + m.y * z.h + 14 * s, m.v > 0 and 1 or -1
-                if x > z.x + 60 and x < z.x + z.w - 60 then
-                    if m.tipo == "flamenco" then
-                        caja(x - 3 * s, y - 50 * s, 3 * s, 50 * s, 0.8, 0.45, 0.4, 1, 0)
-                        caja(x - 20 * s, y - 74 * s, 40 * s, 26 * s, 1, 0.45, 0.6, 1, 12)
-                        caja(x + d * 16 * s - 4 * s, y - 108 * s, 8 * s, 44 * s, 1, 0.45, 0.6, 1, 4)
-                    else
-                        local o = m.tipo == "dorado"
-                        local r, g, b = o and 0.95 or 0.45, o and 0.75 or 0.3, o and 0.25 or 0.18
-                        for k = 0, 3 do caja(x + (-30 + k * 18) * s, y - 34 * s, 6 * s, 34 * s, r * 0.8, g * 0.8, b * 0.8, 1, 2) end
-                        caja(x - 36 * s, y - 62 * s, 72 * s, 32 * s, r, g, b, 1, 12)
-                        caja(x + d * 34 * s - 9 * s, y - 92 * s, 18 * s, 42 * s, r, g, b, 1, 7)
-                        caja(x + d * 34 * s - 14 * s, y - 112 * s, 4 * s, 24 * s, 0.75, 0.65, 0.5, 1, 1)
-                        caja(x + d * 34 * s + 10 * s, y - 112 * s, 4 * s, 24 * s, 0.75, 0.65, 0.5, 1, 1)
-                    end
-                end
-            end
-        end
-    end
-    if J.fogonazo and A.reloj - J.fogonazo < 0.06 then caja(z.x, z.y, z.w, z.h, 1, 1, 0.9, 0.25, 0) end
-    local x, y = OS.cx, OS.cy
-    vise.ui.draw_rect_outline((x - 26) * E, (y - 26) * E, 52 * E, 52 * E, 0.9, 0.1, 0.1, 0.95, 26 * E, 3 * E)
-    caja(x - 38, y - 1, 28, 3, 0.9, 0.1, 0.1, 1, 0); caja(x + 10, y - 1, 28, 3, 0.9, 0.1, 0.1, 1, 0)
-    caja(x - 1, y - 38, 3, 28, 0.9, 0.1, 0.1, 1, 0); caja(x - 1, y + 10, 3, 28, 0.9, 0.1, 0.1, 1, 0)
-    letras(z.x + z.w / 2, z.y + 18, tostring(math.ceil(J.tiempo)), 34, 1, 1, 1, 1, 2, 1)
-    for i = 1, 6 do caja(z.x + 24 + (i - 1) * 20, z.y + 24, 12, 34, 0.85, i <= J.balas and 0.2 or 0.25, 0.15, i <= J.balas and 1 or 0.2, 3) end
-    if J.recarga > 0 then letras(z.x + 24, z.y + 64, "Recargando...", 15, 1, 1, 1, 1, 1) end
-end
-
-function PINTAR.tl(z)
-    local f = J.luz and 0.86 or 0.05
-    local n = J.luz and 0.08 or 0.92
-    caja(z.x, z.y, z.w, z.h, f, f, f, 1, 0)
-    caja(z.x + z.w * 0.42, z.y + z.h * 0.1, 220, 220, J.luz and 1 or 0.12, J.luz and 1 or 0.12, J.luz and 1 or 0.13, 1, 110)
-    for i = 0, 7 do
-        local h = 180 + (i * 71 % 190)
-        caja(z.x + z.w * i / 8 + 12, z.y + z.h - h, z.w / 8 - 26, h, f * 0.9 + 0.02, f * 0.9 + 0.02, f * 0.9 + 0.02, 1, 0)
-    end
-    local l = NIVELES[J.nivel]
-    for _, p in ipairs(l) do
-        local firme = p[4] == 0 or (p[4] == 1) == J.luz
-        local x, y, w = z.x + p[1] * z.w, z.y + p[2] * z.h, p[3] * z.w
-        if firme then caja(x, y, w, 20, n, n, n, 1, 2)
-        else vise.ui.draw_rect_outline(x * E, y * E, w * E, 20 * E, n, n, n, 0.35, 2 * E, 2 * E) end
-    end
-    local px, py = z.x + l.puerta[1] * z.w, z.y + l.puerta[2] * z.h
-    caja(px - 22, py - 76, 44, 76, n, n, n, 1, 3)
-    caja(px - 15, py - 69, 30, 69, 0.95, 0.75, 0.2, 1, 2)
-    local x, y = z.x + J.x * z.w, z.y + J.y * z.h
-    if y < z.y + z.h then -- detective con sombrero
-        caja(x - 12, y - 46, 24, 46, n, n, n, 1, 5)
-        caja(x - 9, y - 66, 18, 20, n, n, n, 1, 7)
-        caja(x - 18, y - 66, 36, 5, n, n, n, 1, 2)
-        caja(x - 11, y - 78, 22, 13, n, n, n, 1, 3)
-        caja(x - 12, y - 40, 24, 5, 0.8, 0.12, 0.12, 1, 0)
-    end
-    letras(z.x + 24, z.y + 20, J.luz and "LUZ" or "SOMBRA", 20, n, n, n, 1, 2)
-    letras(z.x + 24, z.y + 48, "Nivel " .. J.nivel .. "/" .. #NIVELES .. "     Vidas " .. J.vida, 15, n, n, n, 1, 0)
-end
-
-local function dibujar_juego()
-    local z = J.zona
-    if not z or not J.actual then return end
-    local corta = vise.ui.push_clip_rect(z.x * E, z.y * E, z.w * E, z.h * E)
-    PINTAR[J.actual.id](z)
-    if corta ~= false then vise.ui.pop_clip_rect() end
-    local n = J.actual.id == "tl" and J.luz and 0.05 or 1
-    letras(z.x + z.w - 24, z.y + 20, tostring(J.puntos), 30, n, n, n, 1, 2, 2)
-    if J.fin then
-        caja(z.x, z.y, z.w, z.h, 0, 0, 0, 0.65, 0)
-        letras(z.x + z.w / 2, z.y + z.h * 0.34, J.gano and "Lo lograste" or "Fin del juego", 44, 1, 1, 1, 1, 2, 1)
-        letras(z.x + z.w / 2, z.y + z.h * 0.45, "Puntos " .. J.puntos, 24, 1, 1, 1, 1, 0, 1)
-        if J.nuevo_record then letras(z.x + z.w / 2, z.y + z.h * 0.51, "Nuevo record", 18, 1, 0.82, 0.35, 1, 1, 1) end
-        letras(z.x + z.w / 2, z.y + z.h * 0.6, "Enter o X para jugar otra vez, Borrar o Circulo para salir", 16, 0.85, 0.85, 0.88, 1, 0, 1)
-    end
-end
-
 local function dibujar_os()
     local W = OS.W
     local edad = A.reloj - (OS.nace or 0)
@@ -3788,11 +3388,9 @@ local function dibujar_os()
             letras(d[2], d[3] + 19, d[5], d[6], 0.93, 0.93, 0.95)
         end
     end
-    if not OS.inicio then dibujar_juego() end
     if OS.app:sub(1, 4) == "web:" and OS.web_visible then return end
-    if J.actual and J.actual.id == "bf" and not J.fin and not OS.inicio then return end
     local b = OS.bajo_cursor()
-    if b and not (J.actual and J.zona) and b.w < W * 0.7 then
+    if b and b.w < W * 0.7 then
         caja(b.x, b.y, b.w, b.h, 1, 1, 1, 0.07, 5)
         vise.ui.draw_rect_outline(b.x * E, b.y * E, b.w * E, b.h * E, 1, 1, 1, 0.22, 5 * E, 1.5 * E)
     end

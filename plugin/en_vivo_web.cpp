@@ -24,12 +24,20 @@
 
 namespace {
 struct Orden { std::string cmd, app; double x = 0, y = 0, w = 0, h = 0, v = 0; };
-struct Pagina { const char* app; const wchar_t* url; bool completa; };
+struct Pagina { const char* app; const wchar_t* url; bool completa, juego = false; int alto = 0; }; // alto: juegos de tamano fijo, para agrandarlos
 // Solo se abren estas direcciones; desde ahi navegas a donde quieras.
 const Pagina PAGINAS[] = {
     { "google", L"https://www.google.com/", true },
     { "youtube", L"https://www.youtube.com/", false },
     { "spotify", L"https://open.spotify.com/", false },
+    // Juegos 3D gratis, siempre en la pagina de quien los hizo.
+    { "zombie", L"https://www.adityabawankule.io/game/zombie-town/index.html", false, true, 640 },
+    { "hexgl", L"https://hexgl.bkcore.com/play/", false, true },
+    { "slow", L"https://slowroads.io/", false, true },
+    { "poly", L"https://www.kodub.com/apps/polytrack", false, true },
+    { "bruno", L"https://bruno-simon.com/", false, true },
+    { "q1k3", L"https://phoboslab.org/q1k3/", false, true },
+    { "krunker", L"https://krunker.io/", false, true },
 };
 
 const vise_host_api_v1* g_host = nullptr;
@@ -98,8 +106,25 @@ struct Navegador {
     std::string actual, esperando;  // app en pantalla / app que se esta abriendo
     ULONGLONG espera_hasta = 0, nacio = 0;
     double rx = 0, ry = 0, rw = 1, rh = 1;
+    std::vector<std::pair<HWND, ULONGLONG>> por_cerrar; // juegos que se estan cerrando
+    static bool es_juego(const std::string& a) { for (auto& p : PAGINAS) if (a == p.app) return p.juego; return false; }
     bool visible = false, tuvo_foco = false, os_abierto = false, oculto_por_foco = false;
     float volumen = 1.f, puesto = -1.f;
+    ULONGLONG agrandar_en = 0;
+
+    // Usa el zoom del propio navegador (Ctrl 0 y Ctrl +) hasta el mayor que quepa.
+    void agrandar(HWND h) {
+        int alto = 0;
+        for (auto& p : PAGINAS) if (actual == p.app) alto = p.alto;
+        RECT c{}; GetClientRect(h, &c);
+        double cabe = alto ? (c.bottom - 40) * 96.0 / std::max<UINT>(96, GetDpiForWindow(h)) / alto : 0;
+        std::vector<INPUT> v;
+        auto tecla = [&](WORD k, bool sube) { INPUT i{}; i.type = INPUT_KEYBOARD; i.ki.wVk = k; i.ki.dwFlags = sube ? KEYEVENTF_KEYUP : 0; v.push_back(i); };
+        tecla(VK_CONTROL, false); tecla('0', false); tecla('0', true);
+        for (double paso : { 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0 }) if (paso <= cabe) { tecla(VK_ADD, false); tecla(VK_ADD, true); }
+        tecla(VK_CONTROL, true);
+        SendInput((UINT)v.size(), v.data(), sizeof(INPUT));
+    }
 
     static BOOL CALLBACK buscar_juego(HWND h, LPARAM l) {
         DWORD p = 0; GetWindowThreadProcessId(h, &p);
@@ -156,7 +181,7 @@ struct Navegador {
     void limpiar() {
         if (proceso) CloseHandle(proceso);
         if (trabajo) CloseHandle(trabajo);
-        proceso = trabajo = nullptr; pid = 0; ventanas.clear(); esperando.clear(); visible = false; puesto = -1;
+        proceso = trabajo = nullptr; pid = 0; por_cerrar.clear(); ventanas.clear(); esperando.clear(); visible = false; puesto = -1;
     }
 
     RECT hueco() {
@@ -224,7 +249,14 @@ struct Navegador {
     }
 
     void mostrar(const std::string& app) {
-        for (auto& [a, h] : ventanas) if (a != app && IsWindow(h)) ShowWindow(h, SW_HIDE);
+        for (auto it = ventanas.begin(); it != ventanas.end();) {
+            if (it->first == app || !IsWindow(it->second)) { ++it; continue; }
+            ShowWindow(it->second, SW_HIDE);
+            if (!es_juego(it->first)) { ++it; continue; }
+            PostMessageW(it->second, WM_CLOSE, 0, 0); // un solo juego abierto a la vez
+            por_cerrar.push_back({ it->second, GetTickCount64() });
+            it = ventanas.erase(it);
+        }
         HWND h = ventanas[app];
         ShowWindow(h, SW_SHOWNA);
         colocar(h, true);
@@ -234,6 +266,8 @@ struct Navegador {
         ClipCursor(nullptr);
         SetCursorPos((r.left + r.right) / 2, (r.top + r.bottom) / 2);
         visible = true; tuvo_foco = false; oculto_por_foco = false;
+        agrandar_en = 0;
+        for (auto& p : PAGINAS) if (app == p.app && p.alto) agrandar_en = GetTickCount64() + 1500;
         emitir("en_vivo.web.estado", "{\"visible\":true}");
     }
     void ocultar(bool volver) {
@@ -242,6 +276,11 @@ struct Navegador {
             SetWindowPos(it->second, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
             if (volver && g_juego) enfocar(g_juego);
             ShowWindow(it->second, SW_HIDE);
+            if (es_juego(actual)) { // un juego escondido seguiria gastando la tarjeta grafica: se cierra
+                PostMessageW(it->second, WM_CLOSE, 0, 0);
+                por_cerrar.push_back({ it->second, GetTickCount64() });
+                ventanas.erase(it);
+            }
         }
         visible = false; actual.clear(); esperando.clear();
         emitir("en_vivo.web.estado", "{\"visible\":false}");
@@ -317,16 +356,30 @@ struct Navegador {
     void vigilar() {
         ULONGLONG t = GetTickCount64();
         if (proceso && !vivo()) {
-            bool pronto = t - nacio < 8000; std::string app = actual;
+            bool pronto = t - nacio < 8000 && por_cerrar.empty();
+            bool sola = !por_cerrar.empty() && !visible && esperando.empty(); // se cerro por ser el ultimo juego
+            std::string volver_a = !por_cerrar.empty() && !visible ? esperando : std::string();
             limpiar(); actual.clear();
+            if (sola) return;
+            if (!volver_a.empty()) { // pidieron otra pagina justo mientras se cerraba
+                for (auto& p : PAGINAS) if (volver_a == p.app) { actual = volver_a; if (!lanzar(p)) actual.clear(); }
+                return;
+            }
             emitir("en_vivo.web.estado", pronto ? "{\"error\":\"El navegador se cerro al abrir. Intentalo otra vez\",\"visible\":false}" : "{\"visible\":false}");
             if (g_juego) enfocar(g_juego);
             return;
+        }
+        for (size_t i = 0; i < por_cerrar.size();) {
+            if (!IsWindow(por_cerrar[i].first)) { por_cerrar.erase(por_cerrar.begin() + i); continue; }
+            // Si la pagina pregunta "seguro que quieres salir" y no queda nada mas abierto, se cierra el navegador.
+            if (t - por_cerrar[i].second > 2500 && ventanas.empty() && esperando.empty() && trabajo) { TerminateJobObject(trabajo, 0); return; }
+            i++;
         }
         if (!esperando.empty()) {
             for (HWND h : lista_ventanas()) {
                 bool conocida = false;
                 for (auto& [a, k] : ventanas) if (k == h) conocida = true;
+                for (auto& q : por_cerrar) if (q.first == h) conocida = true;
                 if (conocida) continue;
                 std::string app = esperando; esperando.clear();
                 ventanas[app] = h;
@@ -344,8 +397,10 @@ struct Navegador {
         if (!IsWindow(h) || !(IsWindowVisible(h) || oculto_por_foco)) { ventanas.erase(actual); ocultar(false); enfocar(g_juego); return; }
         DWORD pf = 0; if (f) GetWindowThreadProcessId(f, &pf);
         if (pf == pid) {
+            // Los juegos encierran el raton para mirar alrededor: solo se suelta el encierro del juego grande.
+            if (!tuvo_foco || !es_juego(actual)) ClipCursor(nullptr);
             tuvo_foco = true;
-            ClipCursor(nullptr);
+            if (agrandar_en && t > agrandar_en && f == h) { agrandar_en = 0; agrandar(h); }
             if (GetAsyncKeyState(VK_HOME) & 0x8000) { ocultar(true); return; }
         } else if (f == g_juego) {
             if (oculto_por_foco) { ShowWindow(h, SW_SHOWNA); colocar(h, true); oculto_por_foco = false; enfocar(h); return; }
@@ -387,7 +442,7 @@ void hilo() {
 
 VISE_PLUGIN_ENTRY(const vise_host_api_v1* host, vise_plugin_info_v1* info) {
     if (!host || !info) return VISE_ERR_INVALID_ARG;
-    *info = { sizeof *info, VISE_ABI_MAJOR, 4, V("EnVivoWeb"), V("1.0.0"), V("EN VIVO") };
+    *info = { sizeof *info, VISE_ABI_MAJOR, 4, V("EnVivoWeb"), V("1.1.0"), V("EN VIVO") };
     // Solo usa funciones de la version 1.3 del ABI.
     if (host->abi_major != 1 || host->abi_minor < 3 || host->size < offsetof(vise_host_api_v1, register_script)) return VISE_ERR_ABI_MISMATCH;
     g_host = host; g_fin = false;

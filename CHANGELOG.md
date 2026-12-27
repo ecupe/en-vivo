@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-26 – Third version
+
+- JoySystem now opens seven free 3D web games on the monitor, from their authors' sites (replaces the four 2D games)
+- Webcam and chat stay next to the game while you stream
+- `en-vivo-web.asi` 1.1.0: game pages, only one game open at a time, games close when you leave them
+- Not verified inside the game yet
+
 ## 2026-12-26 – Second version
 
 - English in-game text by default, Spanish as the second language
