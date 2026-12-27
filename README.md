@@ -6,9 +6,8 @@
 
 > **Status: early version.**
 > - The mod has been tested with a simulator, outside the game.
-> - The PC desktop, the webcam and the web browser have **not been verified inside the game yet**. Expect bugs there.
-> - The in-game text is currently **in Spanish only**.
-> - A bigger update is in progress: English in-game UI, NPC streams to watch, and a more realistic PC desktop. None of that is in this version.
+> - The PC desktop, its games, the NPC streams, the webcam and the web browser have **not been verified inside the game yet**. Expect bugs there.
+> - The in-game text is in **English** by default, with **Spanish** as the second language.
 
 ## Features
 
@@ -17,7 +16,9 @@
 - **PC upgrades.** Processor, graphics card, RAM and internet. A better PC means less lag and better stream quality.
 - **Deliveries.** Orders arrive with a courier. Open the box, see what came, then install it with an animation.
 - **Streaming.** Viewers, followers, chat, donations and timed challenges. Chat reacts to crashes, police, stunts, shooting and more. Go live at your desk or out in the city.
-- **In-game PC ("ViceOS").** Streaming app, webcam with views and filters, shop, PC stats, settings and a small minigame.
+- **In-game PC.** A desktop with a taskbar, start menu, clock (Vice City time) and wallpapers. Apps: streaming, webcam with views and filters, shop, system information and settings.
+- **JoySystem games on the monitor.** Simple playable takes on Street Trash III, Time Jackers, Bang For Your Buck and Tenebrae Lux, with saved records. You can stream while you play, and your character stays in the chair. These are original remakes written for this mod, **not** the game's own versions: those can only be started from the console or arcade machines in the game.
+- **Watch NPC streamers.** Twelve channels, each with a real character from the game talking with the game's own voices, subtitles and a live chat. Follow, say hi, donate, or ask for a collab to gain followers.
 - **Real web browser.** Google, YouTube and Spotify open in a real Edge window (or Chrome if Edge is missing) placed over the PC screen.
 - **Hands-on objects.** Look at a piece to use it: clean the PC, tidy the desk, change the light colour, test the mic, mute the speakers.
 
@@ -52,7 +53,11 @@ To uninstall, delete those files. The browser profile is in `%LOCALAPPDATA%\EnVi
 | Menu and PC: back | Backspace | Circle |
 | Turn the PC off or leave the browser | Home | Circle |
 
-First steps: press Home, choose **Comprar y colocar setup** (buy and place setup), aim where you want it and press Enter. Then stand near the desk and press Page Up.
+First steps: press Home, choose **Buy and place setup**, aim where you want it and press Enter. Then stand near the desk and press Page Up.
+
+Each JoySystem game shows its own controls at the bottom of the screen.
+
+To change the language, open the menu and choose **Language**, or use Settings on the PC.
 
 Some values, such as the menu and stream keys, are in the `AJUSTES` table at the top of `en_vivo.luau`.
 

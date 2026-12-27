@@ -1,5 +1,7 @@
 -- ============================================================================
---  EN VIVO  -  mod de streamer para GTA VI (VISE)
+--  EN VIVO  -  streamer mod for GTA VI (VISE)  /  mod de streamer para GTA VI
+--  In game text: English by default. Change it in the menu or in PC > Settings.
+--  Texto en el juego: ingles. Para ponerlo en espanol: menu > Language.
 --
 --  TECLADO                          DUALSENSE
 --  Re Pag   empezar/cortar directo  (desde el menu)
@@ -19,8 +21,11 @@
 --    8. MENU        opciones y botones
 --   8b. INTERACTUAR usar cada pieza mirandola
 --   8c. CAMARAS     webcam y vistas
---   8d. SISTEMA     ViceOS: escritorio y aplicaciones
+--   8d. CANALES     streamers NPC de TUICH
+--   8e. JOYSYSTEM   los cuatro juegos de la PC
+--   8f. SISTEMA     escritorio y aplicaciones
 --    9. BUCLE       lo que se repite en cada momento
+--   9b. IDIOMA      ingles (principal) y espanol
 --   10. PANTALLA    lo que se dibuja
 -- ============================================================================
 
@@ -189,7 +194,7 @@ local en_vivo = false
 local espectadores = 0
 
 -- Lo que se guarda en disco.
-local G = { seguidores = 0, ganado = 0, directos = 0, record = 0, retos = 0,
+local G = { idioma = 1, seguidores = 0, ganado = 0, directos = 0, record = 0, retos = 0,
     niveles = {}, pc = {}, modelos = {}, pedidos = {}, lugar = nil, movidas = {} }
 
 -- Lo que pasa ahora mismo (no se guarda).
@@ -211,7 +216,7 @@ local function avisar(t) A.aviso = t; A.aviso_hasta = A.reloj + 5; registrar(t) 
 local function dinero_texto(n)
     local s = tostring(math.floor(n + 0.5))
     local con
-    repeat s, con = string.gsub(s, "^(%d+)(%d%d%d)", "%1.%2") until con == 0
+    repeat s, con = string.gsub(s, "^(%d+)(%d%d%d)", G.idioma == 2 and "%1.%2" or "%1,%2") until con == 0
     return "$" .. s
 end
 
@@ -219,7 +224,7 @@ local function guardar()
     A.sucio = false
     A.guardar_en = A.reloj + 10
     local ok, bien = pcall(vise.storage.set, "progreso", G)
-    if not ok or bien == false then registrar("no se pudo guardar el progreso") end
+    if not ok or bien == false then registrar("no se pudo guardar el progreso: " .. tostring(bien):sub(1, 120)) end
 end
 
 local function numero(v, defecto)
@@ -230,7 +235,8 @@ end
 local function cargar()
     local ok, d = pcall(vise.storage.get, "progreso")
     if ok and type(d) == "table" then
-        for _, k in ipairs({ "seguidores", "ganado", "directos", "record", "retos", "fondo", "titulo", "record_juego" }) do G[k] = numero(d[k], 0) end
+        for _, k in ipairs({ "seguidores", "ganado", "directos", "record", "retos", "fondo", "titulo", "record_st", "record_tj", "record_bf", "record_tl" }) do G[k] = numero(d[k], 0) end
+        G.idioma = numero(d.idioma, G.idioma)
         if type(d.niveles) == "table" then G.niveles = d.niveles end
         if type(d.modelos) == "table" then G.modelos = d.modelos end
         if type(d.movidas) == "table" then G.movidas = d.movidas end
@@ -588,17 +594,24 @@ local function soltar_escena()
     if asiento and asiento.recurso then N("STREAMING::_REMOVE_SCENARIO_ASSET", "u32->b", asiento.recurso) end
 end
 
+local function choque_silla(si)
+    local p = piezas.silla1
+    if p and p.h and existe(p.h) then N("ENTITY::SET_ENTITY_COLLISION", "h,b,b,b->", p.h, si, si, false) end
+end
+-- Cada escena se prueba de tres maneras: 1 en un punto, 2 donde estas (ya puesto en la silla), 3 directo en la silla.
+local INTENTOS = { { 1, 1 }, { 1, 3 }, { 1, 2 }, { 3, 1 }, { 3, 2 }, { 4, 2 } }
 local function pedir_escena(n)
     soltar_escena()
-    asiento = { n = n, hash = vise.joaat(ESCENAS[n]), paso = "cargar", hasta = A.reloj + 6 }
+    asiento = { n = n, escena = ESCENAS[INTENTOS[n][1]], modo = INTENTOS[n][2], paso = "cargar", hasta = A.reloj + 2.5 }
+    asiento.hash = vise.joaat(asiento.escena)
     local id = N("STREAMING::_REQUEST_SCENARIO_TYPE_FOR_PED", "h,u32,i32,i32->i32", A.ped, asiento.hash, 15, 0)
     if type(id) == "number" and id ~= 0 then asiento.recurso = id end
 end
-
 local function levantarse()
     if not A.sentado and not asiento then return end
     soltar_escena()
     asiento, A.sentado = nil, false
+    choque_silla(true)
     if A.ped then N("TASK::CLEAR_PED_TASKS", "h,b->", A.ped, true) end
 end
 
@@ -621,30 +634,42 @@ local function atender_asiento()
             local _, f = datos_mesa()
             local sx, sy, sz, sr = movida("asiento")
             local wx, wy = girar(sx, -0.40 - f + sy, G.lugar.h)
-            N("TASK::TASK_START_SCENARIO_AT_POSITION", "h,u32,v3,f32,i32,b,b,u32,f32,b->", A.ped, asiento.hash,
-                G.lugar.x + wx, G.lugar.y + wy, G.lugar.z + sz, G.lugar.h + sr, -1, false, false, 0, -1.0, false)
-            asiento.paso, asiento.hasta = "comprobar", A.reloj + 6
+            local x, y, z, h = G.lugar.x + wx, G.lugar.y + wy, G.lugar.z + sz, G.lugar.h + sr
+            choque_silla(false) -- la silla empuja al personaje si no se quita el choque
+            N("TASK::CLEAR_PED_TASKS_IMMEDIATELY", "h,b,b->", A.ped, false, false)
+            if asiento.modo == 2 then
+                N("ENTITY::SET_ENTITY_COORDS_NO_OFFSET", "h,v3,b,b,b,f32->", A.ped, x, y, z + 1, false, false, false, 0)
+                N("ENTITY::SET_ENTITY_HEADING", "h,f32->", A.ped, h)
+                N("TASK::TASK_START_SCENARIO_IN_PLACE_HASH", "h,u32,i32,b,u32,f32,b->", A.ped, asiento.hash, -1, true, 0, h, false)
+            else
+                local directo = asiento.modo == 3
+                N("TASK::TASK_START_SCENARIO_AT_POSITION", "h,u32,v3,f32,i32,b,b,u32,f32,b->", A.ped, asiento.hash, x, y, z, h, -1, directo, directo, 0, -1.0, false)
+            end
+            N("PED::SET_PED_KEEP_TASK", "h,b->", A.ped, true)
+            asiento.paso, asiento.hasta = "comprobar", A.reloj + 2.5
         end
     elseif asiento then
         if usando_escena() then
             A.sentado, A.sentado_desde = true, A.reloj
-            registrar("sentado con " .. ESCENAS[asiento.n])
+            registrar("sentado con " .. asiento.escena .. ", forma " .. asiento.modo)
             asiento.paso = "listo"
             local recurso = asiento.recurso
             asiento = nil
             if recurso then N("STREAMING::_REMOVE_SCENARIO_ASSET", "u32->b", recurso) end
         elseif A.reloj > asiento.hasta then
-            if asiento.n < #ESCENAS then
+            registrar("no se sento con " .. asiento.escena .. ", forma " .. asiento.modo)
+            if asiento.n < #INTENTOS then
                 pedir_escena(asiento.n + 1)
             else
                 soltar_escena()
                 asiento = nil
+                choque_silla(true)
                 avisar("No pude sentarte: haz el directo de pie")
             end
         end
     elseif A.sentado and A.reloj > (A.revisar_asiento or 0) then
         A.revisar_asiento = A.reloj + 1
-        if not usando_escena() then A.sentado = false end
+        if not usando_escena() then A.sentado = false; choque_silla(true) end
     end
 end
 
@@ -1379,6 +1404,8 @@ local function armar_menu()
                     avisar("Setup guardado: colocalo gratis cuando quieras")
                 end })
         end
+        table.insert(it, { texto = "Idioma: " .. (G.idioma == 2 and "Espanol" or "English"), derecha = ">",
+            nota = G.idioma == 2 and "Switch to English" or "Cambiar a espanol", accion = function() OS.cambiar_idioma() end })
     elseif menu.pagina == "equipo" then
         for _, c in ipairs(CATALOGO) do fila_mejora(it, c, G.niveles[c.id], comprar_mueble) end
     elseif menu.pagina == "pc" then
@@ -1515,9 +1542,9 @@ end
 -- Mira una pieza de tu setup de cerca y usala sin abrir el menu.
 local CAM = { id = nil }
 OS = { abierto = false, app = "escritorio", botones = {}, lista = {}, foco = 1, cx = 960, cy = 540, W = 1920,
-    pagina = "monitor", escena = "camara", vista = 1, zoom = 0, giro = 0, alto = 0, filtro = 1, web_volumen = 1, silencio = false }
+    pagina = "monitor", inicio = false, vista = 1, zoom = 0, giro = 0, alto = 0, filtro = 1, web_volumen = 1, silencio = false }
 local INTER = { objetivo = nil, trabajo = nil, luces = 1 }
-local J = { activo = false, y = 0, vy = 0, x = {}, puntos = 0, record = 0 } -- minijuego
+local J = { actual = nil } -- juegos del JoySystem
 
 function OS.mandar(t) if vise.events then pcall(vise.events.emit, "en_vivo.web", t) end end
 
@@ -1717,67 +1744,426 @@ function CAM.monitor()
     return y, alto + h * 0.55, alto + h
 end
 
-local function del_setup(x, y, z)
+function CAM.del_setup(x, y, z)
     local wx, wy = girar(x, y, G.lugar.h)
     return G.lugar.x + wx, G.lugar.y + wy, G.lugar.z + z
 end
 
 local VISTAS = { "Webcam", "Lateral", "Desde atras" }
-function CAM.directo(hueco)
+function CAM.directo(hueco, solo_cara)
     local y, _, arriba = CAM.monitor()
     local tx, ty, tz = CAM.cabeza()
     local angulo = 40 - OS.zoom * 6
-    if OS.vista == 1 then
-        local x0, y0, z0 = del_setup(OS.giro * 0.12, y - 0.06, arriba + 0.06 + OS.alto * 0.06)
+    if OS.vista == 1 or solo_cara then
+        local x0, y0, z0 = CAM.del_setup(OS.giro * 0.12, y - 0.06, arriba + 0.06 + OS.alto * 0.06)
         CAM.mirar(x0, y0, z0, tx, ty, tz - 0.06, angulo, hueco)
     elseif OS.vista == 2 then
-        local x0, y0, z0 = del_setup(1.5 + OS.giro * 0.1, -0.9, 1.45 + OS.alto * 0.12)
+        local x0, y0, z0 = CAM.del_setup(1.5 + OS.giro * 0.1, -0.9, 1.45 + OS.alto * 0.12)
         CAM.mirar(x0, y0, z0, tx, ty, tz - 0.15, angulo + 8, hueco)
     else
-        local x0, y0, z0 = del_setup(0.65 + OS.giro * 0.15, -1.9, 1.75 + OS.alto * 0.12)
-        local mx, my, mz = del_setup(0, 0.1, 0.95)
+        local x0, y0, z0 = CAM.del_setup(0.65 + OS.giro * 0.15, -1.9, 1.75 + OS.alto * 0.12)
+        local mx, my, mz = CAM.del_setup(0, 0.1, 0.95)
         CAM.mirar(x0, y0, z0, mx, my, mz, angulo + 14, hueco)
     end
 end
 
--- 8d. SISTEMA DE LA PC -------------------------------------------------------
+-- 8d. CANALES DE NPC ---------------------------------------------------------
+-- Cada streamer es una persona real del juego en un cuarto que se arma, lejos de tu vista,
+-- solo mientras lo miras. Habla con las voces del propio juego.
+local V = { canal = nil, chat = {}, seguidos = {}, dinero = {} }
+local CANALES = {
+    { "LunaBytes", "a_f_y_aa_hipsterarty_casual_mixed_mid_00", "sit_officechair_atdesk_computer", "Solo charlando", "Cafe, musica y chisme", 640, { 255, 90, 170 }, "prop_am_shelf_com_w_03a", "ella" },
+    { "GatorDan", "a_m_x_aa_swampfolk_casual_mixed_low_00", "sit_chair_drink", "Vida en el pantano", "Hoy les cuento lo del caiman", 1850, { 120, 220, 90 }, "mint_shelf_wood_02a", "el" },
+    { "DropKingTY", "a_m_y_aa_hypebeast_casual_mixed_high_00", "stand_cellphone", "Moda", "Abriendo zapatillas carisimas", 3200, { 255, 60, 60 }, "prop_am_shelf_storage_tarp_01", "el" },
+    { "SkateNico", "a_m_y_aa_skatewear_casual_mixed_mid_00", "sit_chair_smoke", "Deportes", "Viendo sus trucos (y caidas)", 910, { 80, 170, 255 }, "prop_am_shelf_metal_04a", "el" },
+    { "DonaMarta", "a_f_o_aa_genpopretireecasual_mixed_mixed_mid_00", "sit_chair_read_magazine", "Solo charlando", "La abuela lee sus mensajes", 5400, { 255, 200, 130 }, "mint_shelves_wooden_01a", "ella" },
+    { "MC_Calle8", "a_m_y_aa_hiphop_casual_mixed_mid_00", "stand_drink", "Musica", "Freestyle con palabras del chat", 2300, { 170, 80, 255 }, "prop_am_shelf_com_w_05a", "el" },
+    { "ArteViejo", "a_m_x_aa_streetartist_casual_mixed_mid_00", "sit_chair_tablet", "Arte", "Pintando un mural digital", 480, { 90, 230, 210 }, "prop_am_shelf_metal_05a", "el" },
+    { "CubanitoFM", "a_m_y_aa_genpopcuban_casual_mixed_mid_00", "stand_smoke", "Musica", "Salsa toda la noche", 1270, { 255, 150, 50 }, "prop_am_shelf_bamboo_01a", "el" },
+    { "TurnoDeNoche", "a_f_x_aa_genpop_casual_mixed_low_00", "sit_chair_cellphone", "Solo charlando", "No puedo dormir, hablemos", 210, { 70, 90, 220 }, "prop_am_shelf_com_w_04b", "ella" },
+    { "ProTurista", "a_m_y_aa_tourist_casual_mixed_mid_00", "sit_chair_laptop", "Viajes", "Me perdi en Vice City", 760, { 255, 230, 90 }, "mint_shelving_unit_01a", "el" },
+    { "ReyDelPodcast", "a_m_x_aa_entrepreneurbohemian_casual_mixed_mid_00", "sit_chair_attable_interested_forward_drink", "Podcast", "Como ganar tu primer millon", 1490, { 230, 190, 90 }, "mint_shelves_office_01a", "el" },
+    { "HippieSol", "a_f_x_aa_genpopcountryrural_casual_mixed_mid_00", "sit_chair", "Bienestar", "Respira conmigo 10 horas", 330, { 150, 255, 150 }, "mint_shelf_h_wood_03a", "ella" },
+}
+local VOCES = { hola = { 0x9C023ECA, 0x891C6839, 0x9123729A }, gracias = { 0x6BAB3DDF, 0x697B520F, 0x3844C3A7 },
+    charla = { 0x0E4F9AFF, 0xE5698E4E, 0x9ABD92CE, 0xD8A99553 }, adios = { 0x18628258, 0x9AE2B3FC } }
+local FRASES = {
+    hola = { "Hola, hola! Bienvenido al directo", "Mira quien llego! Ponte comodo", "Que bueno verte por aqui" },
+    gracias = { "Que?! Muchisimas gracias, de verdad", "Eres un crack, gracias por el apoyo", "Con esto pago la renta, gracias!" },
+    adios = { "Gracias por pasar, nos vemos", "Cuidate mucho, vuelve pronto" },
+    saludo = { "Un saludo para ti, colega streamer!", "Te sigo hace rato, me encanta tu contenido" },
+    charla = { "Hoy el trafico en Vice City estaba imposible", "El chat no me deja en paz, los quiero", "Alguien sabe por que hay un caiman en mi piscina?",
+        "Si llegamos a la meta me rapo la cabeza", "Mi vecino volvio a robar el internet", "Ayer vi cinco persecuciones desde mi ventana",
+        "No, no voy a decir donde vivo", "Leo un mensaje mas y me voy a comer", "Dejen de donar para que cante, no voy a cantar",
+        "Se me enfrio el cafe otra vez", "Este es el mejor chat de toda Leonida", "Ese clip de ayer ya lo vio hasta mi mama",
+        "Si se corta es por la tormenta, no por la renta", "Prometo que manana empiezo temprano" },
+}
+
+function V.en_linea(i) return (i + math.floor(A.reloj / 420)) % 5 ~= 0 end
+function V.viendo(i)
+    local k = CANALES[i]
+    return math.floor(k[6] * (1 + 0.18 * math.sin(A.reloj / 47 + i * 2.1) + 0.05 * math.sin(A.reloj / 9 + i)))
+end
+
+function V.cerrar()
+    if not V.canal then return end
+    for _, nombre in ipairs({ "npc", "npc_silla", "npc_fondo1", "npc_fondo2", "npc_fondo3", "npc_letrero" }) do quitar_temporal(nombre) end
+    V.canal, V.sitio, V.actuando, V.fondos, V.frase = nil, nil, nil, nil, nil
+end
+
+function V.abrir(i)
+    V.cerrar()
+    if not G.lugar then return end
+    local k = CANALES[i]
+    V.canal, V.desde, V.chat, V.siguiente, V.habla_en = i, A.reloj, {}, 0, A.reloj + 5
+    -- Alto sobre tu casa: nadie lo ve y no estorba a nada.
+    V.sitio = { x = G.lugar.x, y = G.lugar.y, z = G.lugar.z + 45, h = 0 }
+    local s = V.sitio
+    crear_temporal("npc", k[2], s.x, s.y, s.z + 1, s.h, true)
+    crear_temporal("npc_fondo1", k[8], s.x, s.y - 1.1, s.z, s.h + math.pi)
+    crear_temporal("npc_letrero", "prop_am_sign_neon_dreich_01a", s.x + 0.65, s.y - 0.8, s.z + 1.5, s.h + math.pi)
+    if k[3]:sub(1, 4) == "sit_" then crear_temporal("npc_silla", "prop_am_chair_office_05a", s.x, s.y - 0.05, s.z, s.h + math.pi) end
+end
+
+function V.decir(tipo)
+    local h = V.canal and temporales.npc and temporales.npc.h
+    if not h or not existe(h) then return end
+    V.frase = azar(FRASES[tipo] or FRASES.charla)
+    V.frase_hasta = A.reloj + 2.5 + #V.frase * 0.05
+    V.habla_en = V.frase_hasta + 3 + math.random() * 6
+    -- Misma forma en que los scripts del juego piden una voz.
+    local voces = VOCES[tipo] or (tipo == "saludo" and VOCES.hola) or VOCES.charla
+    local b = buffer.create(0x80)
+    buffer.writeu32(b, 0x10, voces[math.random(1, #voces)])
+    buffer.writeu32(b, 0x18, 0xFFFFFFFF)
+    buffer.writeu32(b, 0x1C, 0xA7D938A5)
+    buffer.writeu32(b, 0x24, 4)
+    buffer.writeu32(b, 0x28, 2)
+    buffer.writeu32(b, 0x3C, 2)
+    buffer.writeu32(b, 0x40, 2)
+    buffer.writeu8(b, 0x44, 1)
+    buffer.writeu8(b, 0x45, 1)
+    buffer.writeu8(b, 0x46, 1)
+    N("AUDIO::PLAY_PED_AMBIENT_SPEECH_NATIVE", "h,sbuf->b", h, b)
+end
+
+function V.comentar(texto, propio)
+    table.insert(V.chat, { usuario = propio and "Tu" or USUARIOS[math.random(1, #USUARIOS)], texto = texto, color = math.random(1, 6) })
+    while #V.chat > 12 do table.remove(V.chat, 1) end
+end
+
+function V.lista() -- "ok", "cargando" o "fallo"
+    local t = temporales.npc
+    if not t or t.fallo then return "fallo" end
+    if t.h and not existe(t.h) then return "fallo" end
+    return t.h and V.actuando and A.reloj > V.actuando + 1.2 and "ok" or "cargando"
+end
+
+function V.atender(hueco)
+    local k, s, t = CANALES[V.canal], V.sitio, temporales.npc
+    if t and t.h and not V.actuando and existe(t.h) then
+        N("ENTITY::SET_ENTITY_VISIBLE", "h,b->", t.h, true)
+        N("ENTITY::SET_ENTITY_INVINCIBLE", "h,b->", t.h, true)
+        N("ENTITY::FREEZE_ENTITY_POSITION", "h,b->", t.h, true)
+        N("TASK::TASK_START_SCENARIO_IN_PLACE_HASH", "h,u32,i32,b,u32,f32,b->", t.h, vise.joaat(k[3]), -1, false, 0, s.h, false)
+        N("PED::SET_PED_KEEP_TASK", "h,b->", t.h, true)
+        V.actuando = A.reloj
+        V.habla_en = A.reloj + 2
+    end
+    -- El fondo se repite a los lados hasta llenar la imagen.
+    if not V.fondos and temporales.npc_fondo1 and temporales.npc_fondo1.h then
+        local m = medir(k[8])
+        local ancho = m and limitar(m.x2 - m.x1, 0.4, 3) or 1
+        crear_temporal("npc_fondo2", k[8], s.x - ancho, s.y - 1.1, s.z, s.h + math.pi)
+        crear_temporal("npc_fondo3", k[8], s.x + ancho, s.y - 1.1, s.z, s.h + math.pi)
+        V.fondos = true
+    end
+    if t and t.h and existe(t.h) then
+        local x, y, z = N("PED::GET_PED_BONE_COORDS", "h,i32,v3->v3", t.h, 0x34C53E77, 0, 0, 0)
+        if not x or metros(x, y, z, s.x, s.y, s.z + 1) > 3 then x, y, z = s.x, s.y, s.z + 1.3 end
+        local vaiven = math.sin(A.reloj * 0.4) * 0.01
+        CAM.mirar(x + 0.12 + vaiven, y + 1.05, z + 0.04, x, y, z - 0.10, 38, hueco)
+        N("GRAPHICS::DRAW_LIGHT_WITH_RANGE", "v3,i32,i32,i32,f32,f32->", x + 0.5, y + 1.1, z + 0.5, 255, 236, 214, 3.5, AJUSTES.fuerza_luz * 0.8)
+        N("GRAPHICS::DRAW_LIGHT_WITH_RANGE", "v3,i32,i32,i32,f32,f32->", x - 0.7, y - 0.4, z + 0.5, k[7][1], k[7][2], k[7][3], 3.5, AJUSTES.fuerza_luz * 1.6)
+        if V.lista() == "ok" and A.reloj > V.habla_en then
+            V.decir(V.saludo and "charla" or "hola")
+            V.saludo = true
+        end
+    end
+    if A.reloj > V.siguiente and V.lista() == "ok" then
+        V.siguiente = A.reloj + limitar(900 / k[6], 0.5, 3) * (0.6 + math.random())
+        V.comentar(azar(CHAT[math.random() < 0.5 and "mesa" or "calle"]))
+    end
+end
+
+-- 8e. JOYSYSTEM --------------------------------------------------------------
+-- Versiones propias y sencillas de los juegos de la consola de GTA VI. Los originales
+-- solo arrancan desde la consola del juego: ningun mod puede abrirlos desde aqui.
+J = { actual = nil }
+local JUEGOS = {
+    { id = "st", nombre = "Street Trash III", genero = "Pelea", color = { 0.35, 0.62, 0.2 }, ayuda = "A D W S o stick: moverte     Espacio o X: golpear     E o Triangulo: patada giratoria" },
+    { id = "tj", nombre = "Time Jackers", genero = "Disparos", color = { 0.1, 0.6, 0.75 }, ayuda = "W A S D o stick: moverte     Raton o stick derecho: apuntar     Clic o R2: disparar     E o L1: rebobinar" },
+    { id = "bf", nombre = "Bang For Your Buck", genero = "Caza", color = { 0.75, 0.45, 0.12 }, ayuda = "Raton o stick: apuntar     Clic o X: disparar     R o Cuadrado: recargar     No le des al flamenco" },
+    { id = "tl", nombre = "Tenebrae Lux", genero = "Plataformas", color = { 0.55, 0.55, 0.6 }, ayuda = "A D o stick: moverte     Espacio o X: saltar     E o L1: cambiar entre luz y sombra" },
+}
+
+function J.record(id) return numero(G["record_" .. id], 0) end
+function J.punto(n)
+    J.puntos = J.puntos + n
+    if en_vivo and cada("jugada_j", 9) then reaccion("jugada", 3, 0.12) end
+end
+function J.perder(gano)
+    J.fin, J.gano, J.fin_en = true, gano, A.reloj
+    local clave = "record_" .. J.actual.id
+    J.nuevo_record = J.puntos > J.record(J.actual.id)
+    if J.nuevo_record then G[clave] = J.puntos; A.sucio = true end
+    if en_vivo then reaccion(gano and "jugada" or "fallo", 4, 0.15) end
+end
+
+local MOTOR = {}
+
+function MOTOR.st_inicio() J.x, J.y, J.vida, J.ola, J.malos, J.mira, J.golpe, J.giro = 0.5, 0.6, 100, 0, {}, 1, 0, 0 end
+function MOTOR.st(dt, e)
+    J.x, J.y = limitar(J.x + e.x * 0.32 * dt, 0.03, 0.97), limitar(J.y + e.y * 0.35 * dt, 0.35, 0.95)
+    if math.abs(e.x) > 0.1 then J.mira = e.x > 0 and 1 or -1 end
+    J.golpe, J.giro = math.max(0, J.golpe - dt), math.max(0, J.giro - dt)
+    local alcance, dano, todos = 0, 0, false
+    if e.a and J.golpe == 0 then J.golpe, alcance, dano = 0.28, 0.085, 1 end
+    if e.b and J.giro == 0 then J.giro, alcance, dano, todos = 2.5, 0.12, 2, true end
+    if #J.malos == 0 then
+        J.ola = J.ola + 1
+        for i = 1, 2 + J.ola do
+            local lado = i % 2 == 0 and 1 or 0
+            table.insert(J.malos, { x = lado * 1.1 - 0.05 + (lado * 2 - 1) * i * 0.05, y = 0.4 + math.random() * 0.5, vida = 2 + math.floor(J.ola / 3), v = 0.05 + math.random() * 0.05 + J.ola * 0.004, pega = 0 })
+        end
+    end
+    for i = #J.malos, 1, -1 do
+        local m = J.malos[i]
+        local dx, dy = J.x - m.x, J.y - m.y
+        local d = math.sqrt(dx * dx + dy * dy)
+        m.golpeado = math.max(0, (m.golpeado or 0) - dt)
+        if m.golpeado > 0 then m.x = m.x - m.empuje * dt * 0.35
+        elseif d > 0.05 then m.x, m.y = m.x + dx / d * m.v * dt, m.y + dy / d * m.v * dt
+        else
+            m.pega = m.pega + dt
+            if m.pega > 0.7 then m.pega = 0; J.vida = J.vida - 7; J.dolor = A.reloj end
+        end
+        if alcance > 0 and d < alcance and math.abs(dy) < 0.09 and (todos or -dx * J.mira > -0.02) then
+            m.vida, m.golpeado, m.empuje = m.vida - dano, 0.25, dx > 0 and 1 or -1
+            if m.vida <= 0 then table.remove(J.malos, i); J.punto(10) end
+        end
+    end
+    if J.vida <= 0 then J.vida = 0; J.perder(false) end
+end
+
+function MOTOR.tj_inicio() J.x, J.y, J.vida, J.malos, J.balas, J.pasado, J.energia, J.sale, J.tiro, J.ax, J.ay = 0.5, 0.5, 5, {}, {}, {}, 1, 1, 0, 1, 0 end
+function MOTOR.tj(dt, e)
+    J.jugado = (J.jugado or 0) + dt
+    if e.b and J.energia >= 1 and #J.pasado > 5 then -- volver 3 segundos atras
+        local p = J.pasado[1]
+        J.x, J.y, J.vida = p[1], p[2], math.max(J.vida, p[3])
+        J.pasado, J.energia, J.destello = {}, 0, A.reloj
+        for _, m in ipairs(J.malos) do m.lento = 2.5 end
+    end
+    J.energia = math.min(1, J.energia + dt / 9)
+    J.x, J.y = limitar(J.x + e.x * 0.33 * dt, 0.02, 0.98), limitar(J.y + e.y * 0.33 * J.razon * dt, 0.03, 0.97)
+    J.muestra = (J.muestra or 0) - dt
+    if J.muestra <= 0 then
+        J.muestra = 0.1
+        table.insert(J.pasado, { J.x, J.y, J.vida })
+        if #J.pasado > 30 then table.remove(J.pasado, 1) end
+    end
+    J.ax, J.ay = e.ax, e.ay
+    J.tiro = math.max(0, J.tiro - dt)
+    if e.fuego and J.tiro == 0 then
+        J.tiro = 0.14
+        table.insert(J.balas, { J.x, J.y, J.ax * 0.95, J.ay * 0.95 * J.razon })
+    end
+    J.sale = J.sale - dt
+    if J.sale <= 0 and #J.malos < 26 then
+        J.sale = math.max(0.35, 1.5 - J.jugado * 0.012)
+        local l = math.random(1, 4)
+        table.insert(J.malos, { x = l == 1 and 0 or l == 2 and 1 or math.random(), y = l == 3 and 0 or l == 4 and 1 or math.random(), v = 0.06 + math.random() * 0.05 + J.jugado * 0.0005, lento = 0 })
+    end
+    for i = #J.balas, 1, -1 do
+        local b = J.balas[i]
+        b[1], b[2] = b[1] + b[3] * dt, b[2] + b[4] * dt
+        local fuera = b[1] < 0 or b[1] > 1 or b[2] < 0 or b[2] > 1
+        for n = #J.malos, 1, -1 do
+            local m = J.malos[n]
+            if not fuera and math.abs(m.x - b[1]) < 0.02 and math.abs(m.y - b[2]) < 0.02 * J.razon then
+                table.remove(J.malos, n)
+                J.punto(5)
+                fuera = true
+            end
+        end
+        if fuera then table.remove(J.balas, i) end
+    end
+    for n = #J.malos, 1, -1 do
+        local m = J.malos[n]
+        local dx, dy = J.x - m.x, (J.y - m.y) / J.razon
+        local d = math.max(0.001, math.sqrt(dx * dx + dy * dy))
+        m.lento = math.max(0, m.lento - dt)
+        local v = m.v * (m.lento > 0 and 0.25 or 1)
+        m.x, m.y = m.x + dx / d * v * dt, m.y + dy / d * v * J.razon * dt
+        if d < 0.022 then
+            table.remove(J.malos, n)
+            J.vida, J.dolor = J.vida - 1, A.reloj
+            if J.vida <= 0 then J.perder(false); return end
+        end
+    end
+end
+
+function MOTOR.bf_inicio() J.malos, J.tiempo, J.balas, J.recarga, J.sale = {}, 60, 6, 0, 0.5 end
+function MOTOR.bf(dt, e)
+    J.tiempo = J.tiempo - dt
+    if J.recarga > 0 then
+        J.recarga = J.recarga - dt
+        if J.recarga <= 0 then J.balas = 6 end
+    elseif e.recargar and J.balas < 6 then J.recarga = 0.9 end
+    J.sale = J.sale - dt
+    if J.sale <= 0 then
+        J.sale = 0.5 + math.random() * 0.9
+        local lado, lejos = math.random(0, 1), math.random(1, 3)
+        local r = math.random()
+        table.insert(J.malos, { x = lado * 1.2 - 0.1, y = 0.42 + lejos * 0.13, t = 0.45 + lejos * 0.28, v = (1 - lado * 2) * (0.12 + math.random() * 0.14), tipo = r < 0.16 and "flamenco" or r < 0.3 and "dorado" or "ciervo" })
+    end
+    local dio = false
+    if e.disparo then
+        if J.balas > 0 and J.recarga <= 0 then
+            J.balas, J.fogonazo = J.balas - 1, A.reloj
+            for i = #J.malos, 1, -1 do
+                local m = J.malos[i]
+                if not dio and math.abs(m.x - e.mx) < 0.045 * m.t and e.my < m.y + 0.01 and e.my > m.y - 0.15 * m.t then
+                    dio = true
+                    table.remove(J.malos, i)
+                    if m.tipo == "flamenco" then J.puntos, J.tiempo = math.max(0, J.puntos - 30), J.tiempo - 5
+                    else J.punto(m.tipo == "dorado" and 50 or math.floor(20 / m.t)) end
+                end
+            end
+        elseif J.recarga <= 0 then J.recarga = 0.9 end
+    end
+    for i = #J.malos, 1, -1 do
+        local m = J.malos[i]
+        m.x = m.x + m.v * dt
+        if m.x < -0.15 or m.x > 1.15 then table.remove(J.malos, i) end
+    end
+    if J.tiempo <= 0 then J.tiempo = 0; J.perder(J.puntos >= 200) end
+end
+
+-- Plataformas: { x, y, ancho, tipo }  tipo 0 siempre, 1 solo con luz, 2 solo en sombra. La puerta va en { x, y }.
+local NIVELES = {
+    { puerta = { 0.92, 0.62 }, { 0, 0.85, 0.3, 0 }, { 0.36, 0.76, 0.16, 1 }, { 0.58, 0.69, 0.14, 2 }, { 0.8, 0.62, 0.2, 0 } },
+    { puerta = { 0.06, 0.29 }, { 0, 0.88, 0.22, 0 }, { 0.3, 0.8, 0.13, 2 }, { 0.5, 0.71, 0.13, 1 }, { 0.72, 0.62, 0.14, 2 }, { 0.5, 0.51, 0.13, 1 }, { 0.28, 0.4, 0.13, 2 }, { 0, 0.29, 0.18, 0 } },
+    { puerta = { 0.93, 0.3 }, { 0, 0.9, 0.16, 0 }, { 0.22, 0.79, 0.09, 1 }, { 0.38, 0.79, 0.09, 2 }, { 0.54, 0.7, 0.09, 1 }, { 0.7, 0.6, 0.09, 2 }, { 0.54, 0.48, 0.09, 1 }, { 0.7, 0.38, 0.09, 2 }, { 0.86, 0.3, 0.14, 0 } },
+    { puerta = { 0.5, 0.2 }, { 0.42, 0.9, 0.16, 0 }, { 0.2, 0.8, 0.1, 2 }, { 0.02, 0.69, 0.1, 1 }, { 0.2, 0.57, 0.1, 2 }, { 0.42, 0.5, 0.1, 1 }, { 0.64, 0.42, 0.1, 2 }, { 0.84, 0.32, 0.1, 1 }, { 0.63, 0.24, 0.08, 2 }, { 0.44, 0.2, 0.12, 0 } },
+}
+function MOTOR.tl_nivel(n)
+    local l = NIVELES[n]
+    J.nivel, J.x, J.y, J.vy, J.luz, J.suelo = n, l[1][1] + 0.05, l[1][2], 0, true, true
+end
+function MOTOR.tl_inicio() J.vida, J.jugado = 5, 0; MOTOR.tl_nivel(1) end
+function MOTOR.tl(dt, e)
+    J.jugado = J.jugado + dt
+    local l = NIVELES[J.nivel]
+    if e.b then J.luz = not J.luz end
+    J.x = limitar(J.x + e.x * 0.26 * dt, 0.01, 0.99)
+    if e.a and J.suelo then J.vy = -0.72 end
+    local antes = J.y
+    J.vy = math.min(1.1, J.vy + 1.75 * dt)
+    J.y, J.suelo = J.y + J.vy * dt, false
+    for _, p in ipairs(l) do
+        local firme = p[4] == 0 or (p[4] == 1) == J.luz
+        if firme and J.vy >= 0 and antes <= p[2] + 0.004 and J.y >= p[2] and J.x > p[1] - 0.008 and J.x < p[1] + p[3] + 0.008 then
+            J.y, J.vy, J.suelo = p[2], 0, true
+        end
+    end
+    if J.y > 1.1 then
+        J.vida, J.dolor = J.vida - 1, A.reloj
+        if J.vida <= 0 then J.perder(false) else MOTOR.tl_nivel(J.nivel) end
+    elseif math.abs(J.x - l.puerta[1]) < 0.02 and math.abs(J.y - l.puerta[2]) < 0.05 then
+        J.punto(math.max(20, 120 - math.floor(J.jugado)))
+        J.jugado = 0
+        if J.nivel == #NIVELES then J.perder(true) else MOTOR.tl_nivel(J.nivel + 1) end
+    end
+end
+
+function J.empezar(juego)
+    J.actual, J.puntos, J.fin, J.gano, J.dolor, J.jugado, J.destello, J.fogonazo = juego, 0, false, false, nil, 0, nil, nil
+    MOTOR[juego.id .. "_inicio"]()
+    OS.rehacer = true
+end
+
+-- Lee teclado y mando, y mueve el juego. Devuelve false si el jugador quiere salir.
+function J.atender(dt, clic)
+    if pulsa("BACKSPACE", "CIRCLE") then J.actual, J.zona = nil, nil; OS.rehacer = true; return end
+    local z = J.zona
+    if not z then return end
+    J.razon = z.w / z.h
+    local e = { x = vise.input.pad_axis("LX"), y = -vise.input.pad_axis("LY") }
+    if math.abs(e.x) < 0.15 then e.x = 0 end
+    if math.abs(e.y) < 0.15 then e.y = 0 end
+    if mantiene("A", "DPAD_LEFT") or vise.input.is_down("LEFT") then e.x = -1 elseif mantiene("D", "DPAD_RIGHT") or vise.input.is_down("RIGHT") then e.x = 1 end
+    if mantiene("W", "DPAD_UP") or vise.input.is_down("UP") then e.y = -1 elseif mantiene("S", "DPAD_DOWN") or vise.input.is_down("DOWN") then e.y = 1 end
+    local rx, ry = vise.input.pad_axis("RX"), -vise.input.pad_axis("RY")
+    local id = J.actual.id
+    if id == "bf" then OS.cx, OS.cy = OS.cx + (e.x + rx) * 900 * dt, OS.cy + (e.y + ry) * 900 * dt end
+    OS.cx, OS.cy = limitar(OS.cx, z.x, z.x + z.w), limitar(OS.cy, z.y, z.y + z.h)
+    e.mx, e.my = (OS.cx - z.x) / z.w, (OS.cy - z.y) / z.h
+    if rx * rx + ry * ry > 0.1 then e.ax, e.ay = rx, ry
+    else e.ax, e.ay = OS.cx - (z.x + (J.x or 0.5) * z.w), OS.cy - (z.y + (J.y or 0.5) * z.h) end
+    local largo = math.max(0.001, math.sqrt(e.ax * e.ax + e.ay * e.ay))
+    e.ax, e.ay = e.ax / largo, e.ay / largo
+    e.a = pulsa("SPACE", "CROSS") or pulsa("ENTER") or clic
+    e.b = vise.input.just_pressed("E") or vise.input.pad_just_pressed("L1") or vise.input.pad_just_pressed("TRIANGLE")
+    e.disparo = clic or pulsa("ENTER", "CROSS") or pulsa("SPACE", "R2")
+    if clic then J.fuego_hasta = A.reloj + 0.35 end
+    e.fuego = A.reloj < (J.fuego_hasta or 0) or mantiene("SPACE", "R2") or rx * rx + ry * ry > 0.1
+    e.recargar = pulsa("R", "SQUARE")
+    if J.fin then
+        if A.reloj > J.fin_en + 0.7 and e.a then J.empezar(J.actual) end
+        return
+    end
+    MOTOR[id](dt, e)
+end
+
+-- 8f. SISTEMA DE LA PC -------------------------------------------------------
 -- OS.armar prepara una lista de cosas para dibujar y botones; la pantalla solo la pinta.
-local FONDOS = { { "Atardecer", 0.95, 0.35, 0.45, 0.25, 0.1, 0.4 }, { "Oceano", 0.1, 0.55, 0.75, 0.03, 0.1, 0.25 },
-    { "Neon", 0.55, 0.1, 0.75, 0.04, 0.03, 0.12 }, { "Palmera", 0.2, 0.6, 0.4, 0.02, 0.12, 0.12 } }
-local FILTROS = { { "Sin filtro" }, { "Calido", 1, 0.6, 0.2, 0.12 }, { "Frio", 0.2, 0.5, 1, 0.12 }, { "Neon", 1, 0.1, 0.7, 0.14 }, { "Cine", 0, 0, 0, 0 } }
-local TITULOS = { "Primer directo, no se rian", "Probando el setup nuevo", "Hoy se rompe el record", "Charlando con el chat", "Road to socio de TUICH", "Noche tranquila en Vice City" }
+local FONDOS = { "Bahia de noche", "Dunas", "Oceano profundo", "Grafito" }
+local FILTROS = { { "Sin filtro" }, { "Calido", 1, 0.6, 0.2, 0.10 }, { "Frio", 0.2, 0.5, 1, 0.10 }, { "Noche", 0.05, 0.1, 0.3, 0.28 }, { "Cine", 0, 0, 0, 0 } }
+local TITULOS = { "Primer directo, no se rian", "Probando el setup nuevo", "Hoy se rompe el record", "Charlando con el chat", "Camino a ser socio de TUICH", "Noche tranquila en Vice City" }
 local APPS = {
-    { "web:google", "Internet", "G", 0.26, 0.52, 0.96 }, { "web:youtube", "YouTube", "YT", 0.9, 0.13, 0.13 },
-    { "web:spotify", "Spotify", "SP", 0.11, 0.73, 0.33 }, { "tuich", "TUICH", "TU", 0.57, 0.27, 1 },
-    { "camara", "Camara", "CAM", 0.95, 0.45, 0.25 }, { "juego", "Flamingo Run", "FR", 0.98, 0.4, 0.62 },
-    { "sahara", "Sahara", "SH", 1, 0.62, 0.15 }, { "mipc", "Mi PC", "PC", 0.35, 0.42, 0.55 },
-    { "ajustes", "Ajustes", "AJ", 0.45, 0.45, 0.5 }, { "apagar", "Apagar", "OFF", 0.75, 0.2, 0.25 } }
-local NOMBRE_APP = {}
-for _, a in ipairs(APPS) do NOMBRE_APP[a[1]] = a[2] end
+    { "web:google", "Internet", "web" }, { "web:youtube", "YouTube", "youtube" }, { "web:spotify", "Spotify", "spotify" },
+    { "tuich", "TUICH", "tuich" }, { "camara", "Camara", "camara" }, { "juegos", "JoySystem", "juegos" },
+    { "sahara", "Sahara", "sahara" }, { "mipc", "Informacion del sistema", "mipc" }, { "ajustes", "Configuracion", "ajustes" } }
+local APP = {}
+for _, a in ipairs(APPS) do APP[a[1]] = a end
+local AZUL, GRIS = { 0.0, 0.42, 0.80 }, { 0.20, 0.20, 0.21 }
 
 local function c(x, y, w, h, r, g, b, a, redondo) table.insert(OS.lista, { 1, x, y, w, h, r, g, b, a or 1, redondo or 0 }) end
 local function t(x, y, texto, tam, r, g, b, a, grosor, lado) table.insert(OS.lista, { 2, x, y, texto, tam, r or 1, g or 1, b or 1, a or 1, grosor or 0, lado or 0 }) end
 local function img(nombre, x, y, w, h) table.insert(OS.lista, { 3, "en_vivo_img/" .. nombre .. ".png", x, y, w, h }) end
-local function boton(x, y, w, h, texto, accion, r, g, b, tam)
+local function boton(x, y, w, h, texto, accion, color, tam)
     table.insert(OS.botones, { x = x, y = y, w = w, h = h, accion = accion })
     if texto then
-        c(x, y, w, h, r or 0.2, g or 0.2, b or 0.27, 1, 8)
-        t(x + w / 2, y + h / 2 - (tam or 17) * 0.62, texto, tam or 17, 1, 1, 1, 1, 1, 1)
+        local k = color or GRIS
+        c(x, y, w, h, k[1], k[2], k[3], 1, 5)
+        t(x + w / 2, y + h / 2 - (tam or 16) * 0.62, texto, tam or 16, 1, 1, 1, 1, 1, 1)
     end
 end
+local function decir_nota(texto) OS.nota, OS.nota_hasta = texto, A.reloj + 4 end
 
 function OS.ir(app)
     if OS.app:sub(1, 4) == "web:" then OS.mandar({ cmd = "ocultar" }) end
-    J.activo = false
+    if OS.app == "canal" then V.cerrar() end
+    J.actual, J.zona, OS.inicio = nil, nil, false
     if app == "apagar" then OS.apagar(true); return end
-    OS.app, OS.rehacer, OS.web_error = app, true, nil
-    if app:sub(1, 4) == "web:" then
-        if OS.web_listo then
-            OS.web_pide = A.reloj
-            OS.musica = true
-            OS.enviado = nil
-            OS.mandar({ cmd = "abrir", app = app:sub(5), x = 30 / OS.W, y = 100 / 1080, w = (OS.W - 60) / OS.W, h = 890 / 1080 })
-        end
+    OS.app, OS.rehacer, OS.web_error, OS.hueco = app, true, nil, nil
+    if app:sub(1, 4) == "web:" and OS.web_listo then
+        OS.web_pide = A.reloj
+        OS.musica = true
+        OS.enviado = nil
+        OS.mandar({ cmd = "abrir", app = app:sub(5), x = 0, y = 40 / 1080, w = 1, h = 986 / 1080 })
     end
 end
 
@@ -1785,87 +2171,132 @@ function OS.encender()
     if OS.abierto or OS.pendiente or not G.lugar then return end
     if distancia_setup() > AJUSTES.distancia_uso + 0.5 then avisar("Acercate a tu setup"); return end
     menu.abierto = false
-    OS.pendiente = A.reloj + 30
+    OS.pendiente = A.reloj + 4.5 -- si no logra sentarse, enciende igual
     if not A.sentado then sentarse() end
 end
 
 function OS.apagar(levantar)
     if not OS.abierto and not OS.pendiente then return end
-    OS.pendiente = nil
+    OS.pendiente, OS.acercando = nil, nil
     if OS.abierto then
         OS.mandar({ cmd = "ocultar" })
         OS.mandar({ cmd = "os", v = 0 })
     end
-    OS.abierto, OS.app, J.activo, OS.lista, OS.botones, OS.hueco = false, "escritorio", false, {}, {}, nil
-    CAM.quitar(levantar and 400 or 0)
+    V.cerrar()
+    J.actual, J.zona = nil, nil
+    OS.abierto, OS.app, OS.lista, OS.botones, OS.hueco, OS.inicio = false, "escritorio", {}, {}, nil, false
+    CAM.quitar(levantar and not CAM.lejos and 400 or 0)
+    CAM.lejos = false
     if levantar then levantarse() end
     A.no_accion = A.reloj + 0.3
 end
 
--- Fondo de una aplicacion. Si hay hueco, por ahi se ve el juego (la camara).
-function OS.marco(titulo, hueco)
+-- Ventana maximizada. Si hay hueco, por ahi se ve el juego (la camara).
+function OS.marco(titulo, icono, hueco)
     local W = OS.W
     OS.hueco = hueco
     if hueco then
         local x, y, w, h = hueco.x, hueco.y, hueco.w, hueco.h
-        c(0, 0, W, y, 0.08, 0.08, 0.11)
-        c(0, y + h, W, 1080 - y - h, 0.08, 0.08, 0.11)
-        c(0, y, x, h, 0.08, 0.08, 0.11)
-        c(x + w, y, W - x - w, h, 0.08, 0.08, 0.11)
+        c(0, 0, W, y, 0.11, 0.11, 0.115)
+        c(0, y + h, W, 1080 - y - h, 0.11, 0.11, 0.115)
+        c(0, y, x, h, 0.11, 0.11, 0.115)
+        c(x + w, y, W - x - w, h, 0.11, 0.11, 0.115)
     else
-        c(0, 0, W, 1080, 0.08, 0.08, 0.11)
+        c(0, 0, W, 1080, 0.11, 0.11, 0.115)
     end
-    c(0, 40, W, 52, 0.13, 0.13, 0.18)
-    t(30, 54, titulo, 21, 1, 1, 1, 1, 2)
-    boton(W - 76, 47, 52, 38, "X", function() OS.ir("escritorio") end, 0.75, 0.2, 0.25)
+    c(0, 0, W, 40, 0.15, 0.15, 0.16)
+    img("ic_" .. icono, 14, 10, 20, 20)
+    t(46, 11, titulo, 15, 0.92, 0.92, 0.93)
+    -- Minimizar, maximizar y cerrar
+    c(W - 126, 20, 12, 1, 0.9, 0.9, 0.9)
+    c(W - 76, 14, 12, 1, 0.9, 0.9, 0.9); c(W - 76, 25, 12, 1, 0.9, 0.9, 0.9)
+    c(W - 76, 14, 1, 12, 0.9, 0.9, 0.9); c(W - 65, 14, 1, 12, 0.9, 0.9, 0.9)
+    t(W - 23, 9, "x", 18, 0.95, 0.95, 0.95, 1, 0, 1)
+    boton(W - 144, 0, 48, 40, nil, function() OS.ir("escritorio") end)
+    boton(W - 47, 0, 47, 40, nil, function() OS.ir("escritorio") end)
 end
 
 function OS.barra()
-    local W = OS.W
-    c(0, 0, W, 40, 0.04, 0.04, 0.07)
-    t(24, 9, "ViceOS", 18, 1, 0.5, 0.7, 1, 2)
-    if en_vivo then
-        c(W / 2 - 110, 6, 220, 28, 0.85, 0.12, 0.2, 1, 6)
-        t(W / 2, 10, "EN VIVO   " .. espectadores .. " viendo", 16, 1, 1, 1, 1, 1, 1)
+    local W, y = OS.W, 1026
+    c(0, y, W, 54, 0.085, 0.09, 0.105)
+    c(0, y, W, 1, 0.2, 0.2, 0.22)
+    local fijos = { "web:google", "web:youtube", "web:spotify", "tuich", "camara", "juegos", "sahara", "ajustes" }
+    local x = W / 2 - (#fijos + 1) * 26
+    if OS.inicio then c(x, y + 5, 46, 44, 0.2, 0.21, 0.23, 1, 5) end
+    img("ic_inicio", x + 9, y + 13, 28, 28)
+    boton(x, y + 5, 46, 44, nil, function() OS.inicio = not OS.inicio end)
+    for i, id in ipairs(fijos) do
+        local xx = x + i * 52
+        local si = OS.app == id or (id == "tuich" and (OS.app == "canal" or OS.app == "explorar"))
+        if si then
+            c(xx, y + 5, 46, 44, 0.2, 0.21, 0.23, 1, 5)
+            c(xx + 14, y + 47, 18, 3, 0.35, 0.68, 1, 1, 1)
+        elseif id == "web:spotify" and OS.musica then c(xx + 20, y + 47, 6, 3, 0.55, 0.55, 0.58, 1, 1) end
+        img("ic_" .. APP[id][3], xx + 9, y + 13, 28, 28)
+        boton(xx, y + 5, 46, 44, nil, function() OS.ir(si and OS.app == id and "escritorio" or id) end)
     end
-    local red = ({ "Wifi del vecino", "300 Mbps", "1 Gbps", "10 Gbps" })[G.pc.internet] or ""
-    t(W - 24, 10, red .. (OS.silencio and "    SILENCIO" or string.format("    Vol %d%%", math.floor(OS.web_volumen * 100 + 0.5))), 15, 0.8, 0.8, 0.86, 1, 0, 2)
+    -- Derecha: hora, volumen, idioma y directo
+    t(W - 20, y + 8, OS.hora or "", 14, 0.95, 0.95, 0.96, 1, 0, 2)
+    t(W - 20, y + 29, OS.fecha or "", 14, 0.95, 0.95, 0.96, 1, 0, 2)
+    t(W - 130, y + 18, OS.silencio and "Sin sonido" or string.format("Vol. %d%%", math.floor(OS.web_volumen * 100 + 0.5)), 14, 0.85, 0.85, 0.87, 1, 0, 2)
+    boton(W - 215, y + 5, 90, 44, nil, function() OS.silencio = not OS.silencio end)
+    t(W - 236, y + 18, G.idioma == 2 and "ESP" or "ENG", 14, 0.85, 0.85, 0.87, 1, 0, 2)
+    boton(W - 278, y + 5, 52, 44, nil, OS.cambiar_idioma)
+    if en_vivo then
+        c(W - 420, y + 21, 10, 10, 0.92, 0.2, 0.22, 1, 5)
+        t(W - 402, y + 18, "EN VIVO  " .. espectadores, 14, 1, 1, 1, 1, 1)
+        boton(W - 430, y + 5, 140, 44, nil, function() OS.ir("tuich") end)
+    end
+    if OS.inicio then
+        local ix, iy = W / 2 - 330, 430
+        table.insert(OS.botones, { x = 0, y = 0, w = W, h = y, accion = function() OS.inicio = false end })
+        c(ix, iy, 660, 582, 0.14, 0.14, 0.155, 1, 10)
+        t(ix + 34, iy + 26, "Aplicaciones", 17, 1, 1, 1, 1, 2)
+        table.insert(OS.botones, { x = ix, y = iy, w = 660, h = 582, accion = function() end })
+        for i, a in ipairs(APPS) do
+            local xx, yy = ix + 34 + ((i - 1) % 4) * 150, iy + 72 + math.floor((i - 1) / 4) * 134
+            img("ic_" .. a[3], xx + 46, yy + 16, 50, 50)
+            t(xx + 71, yy + 80, a[3] == "mipc" and "Mi PC" or a[2], 14, 0.94, 0.94, 0.95, 1, 0, 1)
+            boton(xx, yy, 142, 122, nil, function() OS.ir(a[1]) end)
+        end
+        c(ix, iy + 508, 660, 74, 0.115, 0.115, 0.13, 1, 10)
+        c(ix + 34, iy + 526, 38, 38, 0.3, 0.45, 0.65, 1, 19)
+        t(ix + 53, iy + 535, "S", 16, 1, 1, 1, 1, 2, 1)
+        t(ix + 86, iy + 536, "Streamer", 15)
+        boton(ix + 520, iy + 526, 110, 38, "Apagar", function() OS.ir("apagar") end)
+    end
+end
+
+function OS.cambiar_idioma()
+    G.idioma = G.idioma == 2 and 1 or 2
+    A.sucio = true
 end
 
 local P = {} -- una funcion por aplicacion
 
 function P.escritorio()
-    local W = OS.W
     OS.hueco = nil
-    local f = FONDOS[numero(G.fondo, 1)] or FONDOS[1]
-    table.insert(OS.lista, { 4, 0, 0, W, 1080, f[2], f[3], f[4], f[5], f[6], f[7] })
-    t(W - 60, 80, "Hola, creador", 34, 1, 1, 1, 0.95, 2, 2)
-    t(W - 60, 126, G.seguidores .. " seguidores     " .. (A.saldo and dinero_texto(A.saldo) or ""), 19, 1, 1, 1, 0.85, 1, 2)
-    local x0 = W / 2 - 5 * 105 * 1.5
+    table.insert(OS.lista, { 3, "en_vivo_img/fondo" .. limitar(numero(G.fondo, 1), 1, #FONDOS) .. ".png", 0, 0, OS.W, 1080 })
     for i, a in ipairs(APPS) do
-        local x, y = x0 + ((i - 1) % 5) * 315, 300 + math.floor((i - 1) / 5) * 290
-        c(x + 62, y, 150, 150, a[4], a[5], a[6], 1, 32)
-        t(x + 137, y + 48, a[3], 44, 1, 1, 1, 1, 2, 1)
-        t(x + 137, y + 166, a[2], 21, 1, 1, 1, 1, 1, 1)
-        boton(x + 32, y - 20, 210, 224, nil, function() OS.ir(a[1]) end)
+        local x, y = 16 + math.floor((i - 1) / 7) * 108, 18 + ((i - 1) % 7) * 118
+        img("ic_" .. a[3], x + 26, y + 10, 48, 48)
+        t(x + 51, y + 67, a[3] == "mipc" and "Mi PC" or a[2], 14, 0, 0, 0, 0.6, 0, 1)
+        t(x + 50, y + 66, a[3] == "mipc" and "Mi PC" or a[2], 14, 1, 1, 1, 1, 0, 1)
+        boton(x, y, 100, 104, nil, function() OS.ir(a[1]) end)
     end
-    t(W / 2, 1030, "Raton, flechas o stick para moverte     Clic, Enter o X para abrir     Borrar o Circulo para volver     Inicio para apagar", 16, 1, 1, 1, 0.75, 0, 1)
 end
 
 function P.web()
-    local id = OS.app:sub(5)
-    OS.marco(NOMBRE_APP[OS.app] or "Internet")
-    local W = OS.W
+    local W, a = OS.W, APP[OS.app]
+    OS.marco(a[2], a[3])
     if not OS.web_listo then
-        t(W / 2, 430, "Falta el complemento en-vivo-web.asi", 28, 1, 1, 1, 1, 2, 1)
-        t(W / 2, 480, "Cierra el juego y vuelve a entrar para que se cargue", 19, 0.8, 0.8, 0.86, 1, 0, 1)
+        t(W / 2, 430, "Falta el complemento en-vivo-web.asi", 26, 1, 1, 1, 1, 1, 1)
+        t(W / 2, 480, "Cierra el juego y vuelve a entrar para que se cargue", 17, 0.75, 0.75, 0.77, 1, 0, 1)
         return
     end
-    c(30, 100, W - 60, 890, 0.12, 0.12, 0.16)
-    t(W / 2, 480, OS.web_error or ("Abriendo " .. (NOMBRE_APP[OS.app] or id) .. "..."), 26, 1, 1, 1, 1, 1, 1)
-    if OS.web_error then boton(W / 2 - 130, 540, 260, 54, "Reintentar", function() OS.ir(OS.app) end, 0.26, 0.5, 0.95) end
-    boton(W / 2 - 230, 1006, 460, 48, "Volver al escritorio  (Inicio)", function() OS.ir("escritorio") end, 0.26, 0.4, 0.75)
-    t(30, 1020, "Usa tu teclado y tu raton. La musica sigue sonando al volver.", 15, 0.75, 0.75, 0.82)
+    img("ic_" .. a[3], W / 2 - 40, 380, 80, 80)
+    t(W / 2, 490, OS.web_error or "Abriendo...", 20, 0.9, 0.9, 0.92, 1, 0, 1)
+    if OS.web_error then boton(W / 2 - 100, 540, 200, 44, "Reintentar", function() OS.ir(OS.app) end, AZUL) end
 end
 
 function OS.nuevo_titulo()
@@ -1875,160 +2306,289 @@ function OS.nuevo_titulo()
 end
 
 function OS.video(h)
-    local q = calidad_setup()
-    if OS.escena == "camara" or OS.app == "camara" then
-        local f = FILTROS[OS.filtro]
-        if f[2] and f[5] > 0 then c(h.x, h.y, h.w, h.h, f[2], f[3], f[4], f[5]) end
-        if f[1] == "Cine" then c(h.x, h.y, h.w, h.h * 0.11, 0, 0, 0); c(h.x, h.y + h.h * 0.89, h.w, h.h * 0.11, 0, 0, 0) end
-        if G.niveles.camara == 0 then for i = 0, 26 do c(h.x, h.y + i * h.h / 27, h.w, 3, 0, 0, 0, 0.16) end end
-    end
+    local f = FILTROS[OS.filtro]
+    if f[2] and f[5] > 0 then c(h.x, h.y, h.w, h.h, f[2], f[3], f[4], f[5]) end
+    if f[1] == "Cine" then c(h.x, h.y, h.w, h.h * 0.11, 0, 0, 0); c(h.x, h.y + h.h * 0.89, h.w, h.h * 0.11, 0, 0, 0) end
+    if G.niveles.camara == 0 then for i = 0, 26 do c(h.x, h.y + i * h.h / 27, h.w, 2, 0, 0, 0, 0.12) end end
     if en_vivo then
-        c(h.x + 16, h.y + 14, 104, 30, 0.88, 0.1, 0.16, 1, 6)
-        t(h.x + 68, h.y + 19, "EN VIVO", 17, 1, 1, 1, 1, 2, 1)
+        c(h.x + 14, h.y + 14, 84, 26, 0.88, 0.1, 0.16, 1, 4)
+        t(h.x + 56, h.y + 18, "EN VIVO", 14, 1, 1, 1, 1, 2, 1)
         if A.lag > 0 then
             c(h.x, h.y, h.w, h.h, 0, 0, 0, 0.6)
-            t(h.x + h.w / 2, h.y + h.h / 2 - 16, "Cargando...  LAG", 28, 1, 0.5, 0.4, 1, 2, 1)
+            t(h.x + h.w / 2, h.y + h.h / 2 - 16, "Cargando... (lag)", 24, 1, 1, 1, 1, 1, 1)
         end
     end
-    t(h.x + h.w - 16, h.y + 16, resolucion(q), 18, 1, 1, 1, 0.9, 2, 2)
+    t(h.x + h.w - 14, h.y + 16, resolucion(calidad_setup()), 14, 1, 1, 1, 0.9, 1, 2)
+end
+
+function OS.chat(x, y, w, alto, lista)
+    c(x, y, w, alto, 0.095, 0.095, 0.105)
+    c(x, y, w, 42, 0.14, 0.14, 0.155)
+    t(x + w / 2, y + 12, "CHAT DEL DIRECTO", 14, 0.85, 0.85, 0.88, 1, 1, 1)
+    local cy = y + 54
+    if lista == mensajes then
+        if alerta then
+            c(x + 10, cy, w - 20, 58, 0.33, 0.16, 0.55, 1, 5)
+            t(x + 22, cy + 8, alerta.texto, 15, 1, 1, 1, 1, 2)
+            t(x + 22, cy + 32, alerta.frase, 14, 0.9, 0.88, 0.95)
+            cy = cy + 68
+        end
+        if reto then
+            c(x + 10, cy, w - 20, 52, 0.2, 0.2, 0.23, 1, 5)
+            t(x + 22, cy + 6, "RETO: " .. reto.texto, 14, 1, 1, 1, 1, 1)
+            t(x + 22, cy + 28, dinero_texto(reto.premio) .. "     quedan " .. math.max(0, math.floor(reto.fin - A.reloj)) .. " s", 13, 0.95, 0.8, 0.4)
+            cy = cy + 62
+        end
+        if not en_vivo then t(x + w / 2, y + alto / 2, "El chat aparece cuando estes en vivo", 15, 0.6, 0.6, 0.64, 1, 0, 1); return end
+    end
+    for _, m in ipairs(lista) do
+        if cy > y + alto - 50 then break end
+        table.insert(OS.lista, { 5, x + 16, cy, m.usuario, m.texto, 15, m.color % 6 + 1 })
+        cy = cy + 46
+    end
+end
+
+local MORADO = { 0.45, 0.22, 0.85 }
+function OS.pestanas_tuich(activa)
+    c(0, 40, OS.W, 52, 0.13, 0.13, 0.145)
+    for i, p in ipairs({ { "explorar", "Explorar" }, { "tuich", "Mi canal" } }) do
+        local x = 24 + (i - 1) * 140
+        t(x + 65, 55, p[2], 17, 1, 1, 1, activa == p[1] and 1 or 0.65, activa == p[1] and 2 or 0, 1)
+        if activa == p[1] then c(x + 15, 88, 100, 3, 0.6, 0.35, 1) end
+        boton(x, 42, 130, 48, nil, function() OS.ir(p[1]) end)
+    end
 end
 
 function P.tuich()
     local W = OS.W
-    local w = math.min(W - 520, 1290)
-    local v = { x = 30, y = 108, w = w, h = math.floor(w * 9 / 16) }
-    if v.h > 720 then v.h = 720 end
-    local juego = OS.escena == "juego"
-    local mini = { x = 30 + w - 380, y = 108 + v.h - 290, w = 370, h = 280 }
-    OS.marco("TUICH", juego and mini or v)
-    if juego then
-        -- El hueco pequeno es la camara; alrededor va el juego.
-        J.zona = { x = v.x, y = v.y, w = w - 390, h = v.h }
-        c(v.x + w - 390, v.y, 390, v.h - 290, 0.16, 0.1, 0.25)
-        t(v.x + w - 195, v.y + 40, "Flamingo Run", 26, 1, 0.6, 0.8, 1, 2, 1)
-        t(v.x + w - 195, v.y + 84, "Record " .. numero(G.record_juego, 0), 19, 1, 1, 1, 1, 0, 1)
-        boton(v.x, v.y, w - 390, v.h, nil, J.saltar)
-    else
-        J.zona, J.activo = nil, false
-    end
-    if not juego then OS.video(v) end
-    -- Datos
+    local w = math.min(W - 460, 1290)
+    local v = { x = 24, y = 104, w = w, h = math.min(730, math.floor(w * 9 / 16)) }
+    OS.marco("TUICH", "tuich", v)
+    OS.pestanas_tuich("tuich")
+    OS.video(v)
     local y = v.y + v.h + 12
-    t(v.x, y, TITULOS[numero(G.titulo, 1)] or TITULOS[1], 22, 1, 1, 1, 1, 2)
+    t(v.x, y, TITULOS[limitar(numero(G.titulo, 1), 1, #TITULOS)], 20, 1, 1, 1, 1, 2)
     local s = math.floor(A.sesion)
     local datos = en_vivo and string.format("%d viendo    %d:%02d    %s ganados    +%d seguidores", espectadores, math.floor(s / 60), s % 60, dinero_texto(A.ganado), A.nuevos)
         or string.format("Desconectado    %d seguidores    record %d viendo", G.seguidores, G.record)
-    t(v.x, y + 30, datos, 17, 0.75, 0.75, 0.84)
-    local bx, by, bw = v.x, y + 62, (w - 5 * 10) / 6
-    local function b(i, texto, f, r, g, az) boton(bx + (i - 1) * (bw + 10), by, bw, 50, texto, f, r, g, az, 16) end
-    b(1, en_vivo and "Terminar" or "Empezar directo", function() if en_vivo then terminar_directo("sigue sentado") else empezar_directo() end end, en_vivo and 0.75 or 0.57, en_vivo and 0.15 or 0.27, en_vivo and 0.2 or 0.95)
+    t(v.x, y + 29, datos, 15, 0.72, 0.72, 0.76)
+    local by, bw = y + 60, (w - 5 * 10) / 6
+    local function b(i, texto, f, k) boton(v.x + (i - 1) * (bw + 10), by, bw, 44, texto, f, k, 15) end
+    b(1, en_vivo and "Terminar" or "Empezar directo", function() if en_vivo then terminar_directo("sigue sentado") else empezar_directo() end end, en_vivo and { 0.72, 0.15, 0.18 } or MORADO)
     b(2, "Cambiar titulo", OS.nuevo_titulo)
-    b(3, juego and "Ver camara" or "Jugar", function() OS.escena = juego and "camara" or "juego" end)
+    b(3, "Jugar en directo", function() if not en_vivo then empezar_directo() end; OS.ir("juegos") end)
     b(4, "Saludar", function()
-        if not en_vivo then OS.nota = "Primero empieza el directo" elseif cada("saludo", 25) then reaccion("saludo", 5, 0.12); OS.nota = "Saludaste al chat" else OS.nota = "Acabas de saludar, espera un poco" end
-        OS.nota_hasta = A.reloj + 4
+        if not en_vivo then decir_nota("Primero empieza el directo") elseif cada("saludo", 25) then reaccion("saludo", 5, 0.12); decir_nota("Saludaste al chat") else decir_nota("Acabas de saludar, espera un poco") end
     end)
     b(5, "Sorteo $200", function()
-        OS.nota_hasta = A.reloj + 4
-        if not en_vivo then OS.nota = "Primero empieza el directo"; return end
-        if A.reloj < (OS.sorteo_en or 0) then OS.nota = "Espera un poco para otro sorteo"; return end
-        if not cobrar(200) then OS.nota = "No te alcanza"; return end
+        if not en_vivo then decir_nota("Primero empieza el directo"); return end
+        if A.reloj < (OS.sorteo_en or 0) then decir_nota("Espera un poco para otro sorteo"); return end
+        if not cobrar(200) then decir_nota("No te alcanza"); return end
         OS.sorteo_en = A.reloj + 90
         local n = 4 + math.floor(espectadores * 0.25)
         G.seguidores, A.nuevos, A.sucio = G.seguidores + n, A.nuevos + n, true
         reaccion("sorteo", 7, 0.4)
-        OS.nota = "Gano " .. azar(USUARIOS) .. "!   +" .. n .. " seguidores"
+        decir_nota("Gano " .. azar(USUARIOS) .. "!   +" .. n .. " seguidores")
     end)
     b(6, "Poner anuncio", function()
-        OS.nota_hasta = A.reloj + 4
-        if not en_vivo then OS.nota = "Primero empieza el directo"; return end
-        if A.reloj < (OS.anuncio_en or 0) then OS.nota = "Aun no puedes poner otro anuncio"; return end
-        if espectadores < 5 then OS.nota = "Necesitas al menos 5 espectadores"; return end
+        if not en_vivo then decir_nota("Primero empieza el directo"); return end
+        if A.reloj < (OS.anuncio_en or 0) then decir_nota("Aun no puedes poner otro anuncio"); return end
+        if espectadores < 5 then decir_nota("Necesitas al menos 5 espectadores"); return end
         OS.anuncio_en = A.reloj + 120
         local n = math.max(5, math.floor(espectadores * 0.8))
         ganar(n)
         A.exacto = A.exacto * 0.85
         reaccion("anuncio", 4, -0.05)
-        OS.nota = "Anuncio: +" .. dinero_texto(n) .. ", pero se fue gente"
+        decir_nota("Anuncio: +" .. dinero_texto(n) .. ", pero se fue gente")
     end)
-    if OS.nota and A.reloj < (OS.nota_hasta or 0) then t(v.x + w, y + 2, OS.nota, 18, 1, 0.85, 0.4, 1, 1, 2) end
-    -- Chat
-    local x, cw = v.x + w + 20, W - w - 80
-    c(x, 108, cw, 860, 0.11, 0.11, 0.15, 1, 10)
-    t(x + cw / 2, 120, "CHAT DEL DIRECTO", 16, 0.8, 0.8, 0.88, 1, 2, 1)
-    local cy = 156
-    if alerta then
-        c(x + 10, cy, cw - 20, 62, 0.45, 0.15, 0.65, 1, 8)
-        t(x + 24, cy + 8, alerta.texto, 17, 1, 0.9, 0.45, 1, 2)
-        t(x + 24, cy + 34, alerta.frase, 15)
+    if OS.nota and A.reloj < (OS.nota_hasta or 0) then t(v.x + w, y + 2, OS.nota, 16, 0.98, 0.82, 0.4, 1, 1, 2) end
+    OS.chat(v.x + w + 20, 104, W - w - 68, 910, mensajes)
+end
+
+function P.explorar()
+    local W = OS.W
+    OS.marco("TUICH", "tuich")
+    OS.pestanas_tuich("explorar")
+    t(30, 108, "Canales en vivo", 22, 1, 1, 1, 1, 2)
+    local w = (W - 60 - 3 * 20) / 4
+    for i, k in ipairs(CANALES) do
+        local x, y = 30 + ((i - 1) % 4) * (w + 20), 150 + math.floor((i - 1) / 4) * 288
+        local alto, vivo = 186, V.en_linea(i)
+        local r, g, b = k[7][1] / 255, k[7][2] / 255, k[7][3] / 255
+        table.insert(OS.lista, { 4, x, y, w, alto, r * 0.5, g * 0.5, b * 0.5, r * 0.12, g * 0.12, b * 0.14 })
+        c(x + w / 2 - 34, y + 48, 68, 68, r * 0.75, g * 0.75, b * 0.75, 1, 34)
+        t(x + w / 2, y + 64, k[1]:sub(1, 1), 32, 1, 1, 1, 1, 2, 1)
+        if vivo then
+            c(x + 10, y + 10, 72, 22, 0.88, 0.1, 0.16, 1, 4)
+            t(x + 46, y + 13, "EN VIVO", 12, 1, 1, 1, 1, 2, 1)
+            c(x + 10, y + alto - 32, 104, 22, 0, 0, 0, 0.65, 4)
+            t(x + 62, y + alto - 29, V.viendo(i) .. " viendo", 12, 1, 1, 1, 1, 0, 1)
+        else
+            c(x, y, w, alto, 0, 0, 0, 0.6)
+            t(x + w / 2, y + alto - 40, "Desconectado", 15, 0.8, 0.8, 0.82, 1, 0, 1)
+        end
+        t(x, y + alto + 10, k[5], 16, 1, 1, 1, vivo and 1 or 0.55, 1)
+        t(x, y + alto + 34, k[1] .. (V.seguidos[i] and "   (sigues)" or ""), 14, 0.72, 0.72, 0.76)
+        t(x + w, y + alto + 34, k[4], 14, 0.72, 0.6, 1, 1, 0, 2)
+        boton(x, y, w, alto + 58, nil, function()
+            if not V.en_linea(i) then decir_nota("Ese canal no esta en vivo ahora"); return end
+            OS.ir("canal")
+            V.saludo = false
+            V.abrir(i)
+        end)
     end
-    cy = cy + 74
-    if reto then
-        c(x + 10, cy, cw - 20, 56, 0.3, 0.12, 0.48, 1, 8)
-        t(x + 24, cy + 6, "RETO: " .. reto.texto, 16, 1, 1, 1, 1, 1)
-        t(x + 24, cy + 30, dinero_texto(reto.premio) .. "     quedan " .. math.max(0, math.floor(reto.fin - A.reloj)) .. " s", 14, 1, 0.85, 0.4)
-    end
-    cy = cy + 68
-    if not en_vivo then t(x + cw / 2, 520, "El chat aparece cuando estes en vivo", 17, 0.6, 0.6, 0.68, 1, 0, 1) end
-    for _, m in ipairs(mensajes) do
-        if en_vivo then
-            local k = m.color % 6 + 1
-            table.insert(OS.lista, { 5, x + 18, cy, m.usuario .. ":", m.texto, 17, k })
-            cy = cy + 52
+    if OS.nota and A.reloj < (OS.nota_hasta or 0) then t(W - 30, 110, OS.nota, 16, 0.98, 0.82, 0.4, 1, 1, 2) end
+end
+
+function P.canal()
+    local W, i = OS.W, V.canal
+    if not i then OS.ir("explorar"); P.explorar(); return end
+    local k = CANALES[i]
+    local w = math.min(W - 460, 1290)
+    local v = { x = 24, y = 104, w = w, h = math.min(730, math.floor(w * 9 / 16)) }
+    local estado = V.lista()
+    OS.marco("TUICH", "tuich", v)
+    OS.pestanas_tuich("canal")
+    if estado ~= "ok" then
+        c(v.x, v.y, v.w, v.h, 0.03, 0.03, 0.04)
+        t(v.x + v.w / 2, v.y + v.h / 2 - 14, estado == "fallo" and "El canal se desconecto" or "Conectando al directo...", 22, 0.85, 0.85, 0.88, 1, 0, 1)
+    else
+        c(v.x + 14, v.y + 14, 84, 26, 0.88, 0.1, 0.16, 1, 4)
+        t(v.x + 56, v.y + 18, "EN VIVO", 14, 1, 1, 1, 1, 2, 1)
+        c(v.x + 106, v.y + 14, 116, 26, 0, 0, 0, 0.6, 4)
+        t(v.x + 164, v.y + 18, V.viendo(i) .. " viendo", 14, 1, 1, 1, 1, 0, 1)
+        if V.frase and A.reloj < V.frase_hasta then
+            c(v.x + v.w / 2 - 420, v.y + v.h - 74, 840, 44, 0, 0, 0, 0.65, 5)
+            t(v.x + v.w / 2, v.y + v.h - 64, V.frase, 20, 1, 1, 1, 1, 0, 1)
         end
     end
+    local y = v.y + v.h + 12
+    t(v.x, y, k[5], 20, 1, 1, 1, 1, 2)
+    t(v.x, y + 29, k[1], 15, 0.75, 0.6, 1, 1, 1)
+    t(v.x + 170, y + 29, k[4], 15, 0.72, 0.72, 0.76)
+    local by, bw = y + 60, (w - 4 * 10) / 5
+    local function b(n, texto, f, color) boton(v.x + (n - 1) * (bw + 10), by, bw, 44, texto, f, color, 15) end
+    b(1, V.seguidos[i] and "Dejar de seguir" or "Seguir", function() V.seguidos[i] = not V.seguidos[i] end, not V.seguidos[i] and MORADO or nil)
+    b(2, "Saludar", function()
+        if estado == "ok" and cada("saludo_npc", 6) then V.comentar("Hola! Saludos desde mi setup", true); V.decir("saludo") end
+    end)
+    b(3, "Donar $50", function()
+        if estado ~= "ok" then return end
+        if not cobrar(50) then decir_nota("No te alcanza"); return end
+        V.comentar("Dono $50", true)
+        V.decir("gracias")
+        V.dinero[i] = (V.dinero[i] or 0) + 50
+    end)
+    b(4, "Colaborar", function()
+        if estado ~= "ok" then return end
+        if not en_vivo then decir_nota("Primero empieza el directo"); return end
+        if (V.dinero[i] or 0) < 50 and not V.seguidos[i] then decir_nota("Siguelo o donale antes de pedirselo"); return end
+        if A.reloj < (V.colabora_en or 0) then decir_nota("Espera un poco para otra colaboracion"); return end
+        V.colabora_en = A.reloj + 300
+        local n = 5 + math.floor(k[6] * 0.01)
+        G.seguidores, A.nuevos, A.sucio = G.seguidores + n, A.nuevos + n, true
+        A.exacto = A.exacto + k[6] * 0.02
+        reaccion("saludo", 6, 0.35)
+        V.decir("saludo")
+        decir_nota("Colaboracion con " .. k[1] .. ": +" .. n .. " seguidores")
+    end)
+    b(5, "Siguiente canal", function()
+        for n = 1, #CANALES do
+            local s = (i + n - 1) % #CANALES + 1
+            if V.en_linea(s) then V.saludo = false; V.abrir(s); return end
+        end
+    end)
+    if OS.nota and A.reloj < (OS.nota_hasta or 0) then t(v.x + w, y + 2, OS.nota, 16, 0.98, 0.82, 0.4, 1, 1, 2) end
+    OS.chat(v.x + w + 20, 104, W - w - 68, 910, V.chat)
 end
 
 function P.camara()
     local W = OS.W
-    local v = { x = 30, y = 108, w = W - 400, h = 860 }
-    OS.marco("Camara  -  " .. ((CATALOGO.por_id.camara.niveles[G.niveles.camara] or { "Webcam integrada" })[1]), v)
+    local v = { x = 24, y = 60, w = W - 394, h = 946 }
+    OS.marco("Camara", "camara", v)
     OS.video(v)
-    if A.reloj % 1.4 < 0.8 then c(v.x + v.w / 2 - 44, v.y + 18, 14, 14, 1, 0.15, 0.15, 1, 7) end
-    t(v.x + v.w / 2 - 22, v.y + 15, "CAM", 17, 1, 1, 1, 0.9, 2)
-    local x, w, y = W - 350, 320, 108
-    local function b(texto, f, r, g, az) boton(x, y, w, 58, texto, f, r, g, az); y = y + 68 end
-    local function par(t1, f1, t2, f2) boton(x, y, w / 2 - 5, 58, t1, f1); boton(x + w / 2 + 5, y, w / 2 - 5, 58, t2, f2); y = y + 68 end
-    b("Vista: " .. VISTAS[OS.vista], function() OS.vista = OS.vista % #VISTAS + 1; OS.giro, OS.alto = 0, 0 end, 0.57, 0.27, 0.95)
+    local x, w, y = W - 346, 322, 60
+    t(x, y, (CATALOGO.por_id.camara.niveles[G.niveles.camara] or { "Webcam integrada" })[1], 18, 1, 1, 1, 1, 2)
+    y = y + 40
+    local function b(texto, f, k) boton(x, y, w, 48, texto, f, k); y = y + 58 end
+    local function par(t1, f1, t2, f2) boton(x, y, w / 2 - 5, 48, t1, f1); boton(x + w / 2 + 5, y, w / 2 - 5, 48, t2, f2); y = y + 58 end
+    b("Vista: " .. VISTAS[OS.vista], function() OS.vista = OS.vista % #VISTAS + 1; OS.giro, OS.alto = 0, 0 end)
     b("Filtro: " .. FILTROS[OS.filtro][1], function() OS.filtro = OS.filtro % #FILTROS + 1 end)
     local tope = 1 + G.niveles.camara
-    par("Acercar", function()
-        if OS.zoom < tope then OS.zoom = OS.zoom + 1 else OS.nota, OS.nota_hasta = "Una camara mejor acerca mas", A.reloj + 4 end
-    end, "Alejar", function() OS.zoom = math.max(-2, OS.zoom - 1) end)
+    par("Acercar", function() if OS.zoom < tope then OS.zoom = OS.zoom + 1 else decir_nota("Una camara mejor acerca mas") end end,
+        "Alejar", function() OS.zoom = math.max(-2, OS.zoom - 1) end)
     par("Izquierda", function() OS.giro = math.max(-3, OS.giro - 1) end, "Derecha", function() OS.giro = math.min(3, OS.giro + 1) end)
     par("Subir", function() OS.alto = math.min(4, OS.alto + 1) end, "Bajar", function() OS.alto = math.max(-3, OS.alto - 1) end)
     b("Centrar", function() OS.zoom, OS.giro, OS.alto = 0, 0, 0 end)
     b("Luz: " .. (G.niveles.luces > 0 and LUCES[INTER.luces][1] or "compra luces"), function() if G.niveles.luces > 0 then INTER.luces = INTER.luces % #LUCES + 1 else OS.ir("sahara"); OS.pagina = "luces" end end)
-    b(en_vivo and "Ir a tu directo" or "Transmitir con esta camara", function() if not en_vivo then empezar_directo() end; OS.escena = "camara"; OS.ir("tuich") end, 0.8, 0.15, 0.25)
-    if OS.nota and A.reloj < (OS.nota_hasta or 0) then t(x + w / 2, y + 10, OS.nota, 16, 1, 0.85, 0.4, 1, 1, 1) end
+    b(en_vivo and "Ir a tu directo" or "Transmitir con esta camara", function() if not en_vivo then empezar_directo() end; OS.ir("tuich") end, AZUL)
+    if OS.nota and A.reloj < (OS.nota_hasta or 0) then t(x + w / 2, y + 10, OS.nota, 15, 0.98, 0.82, 0.4, 1, 0, 1) end
+end
+
+function P.juegos()
+    local W = OS.W
+    local k = J.actual
+    if not k then
+        OS.marco("JoySystem", "juegos")
+        t(60, 80, "Tus juegos", 28, 1, 1, 1, 1, 2)
+        local w = (W - 120 - 3 * 24) / 4
+        for i, g in ipairs(JUEGOS) do
+            local x, q = 60 + (i - 1) * (w + 24), g.color
+            img("juego_" .. g.id, x, 150, w, w * 1.3)
+            local y = 150 + w * 1.3
+            t(x, y + 16, g.nombre, 20, 1, 1, 1, 1, 2)
+            t(x, y + 46, g.genero, 15, 0.7, 0.7, 0.74)
+            t(x + w, y + 46, "Record " .. J.record(g.id), 15, 0.7, 0.7, 0.74, 1, 0, 2)
+            boton(x, 150, w, w * 1.3 + 76, nil, function() J.empezar(g) end)
+        end
+        return
+    end
+    -- Mientras transmites, a la derecha van tu camara y el chat.
+    local lado = en_vivo and 400 or 0
+    local z = { x = 0, y = 40, w = W - lado, h = 950 }
+    J.zona = z
+    local hueco = en_vivo and { x = W - lado + 10, y = 50, w = lado - 20, h = 240 } or nil
+    OS.marco(k.nombre, "juegos", hueco)
+    if hueco then
+        t(W - lado + 22, 60, "Tu", 13, 1, 1, 1, 0.8, 1)
+        OS.chat(W - lado + 10, 300, lado - 20, 716, mensajes)
+    end
+    t(z.w / 2, 1000, k.ayuda, 14, 0.75, 0.75, 0.78, 1, 0, 1)
 end
 
 function P.sahara()
     local W = OS.W
-    OS.marco("Sahara  -  todo llega a tu puerta")
-    t(W - 110, 56, A.saldo and dinero_texto(A.saldo) or "", 20, 0.5, 0.95, 0.55, 1, 2, 2)
+    local NARANJA = { 0.86, 0.48, 0.08 }
+    OS.marco("Sahara", "sahara")
+    c(0, 40, W, 56, 0.075, 0.1, 0.135)
+    t(30, 54, "sahara", 24, 1, 1, 1, 1, 2)
+    t(140, 60, "Todo llega a tu puerta", 15, 0.75, 0.78, 0.82)
+    t(W - 30, 58, A.saldo and dinero_texto(A.saldo) or "", 18, 1, 1, 1, 1, 1, 2)
     local y = 112
     local function pestana(e)
         local si = OS.pagina == e.id
-        boton(30, y, 280, 58, e.nombre, function() OS.pagina = e.id end, si and 0.95 or 0.18, si and 0.5 or 0.18, si and 0.1 or 0.24)
-        y = y + 66
+        if si then c(20, y, 280, 46, 0.2, 0.2, 0.215, 1, 5); c(20, y + 12, 3, 22, NARANJA[1], NARANJA[2], NARANJA[3], 1, 1) end
+        t(42, y + 13, e.nombre, 16, 1, 1, 1, si and 1 or 0.78, si and 1 or 0)
+        boton(20, y, 280, 46, nil, function() OS.pagina = e.id end)
+        y = y + 52
     end
     for _, e in ipairs(CATALOGO) do pestana(e) end
+    y = y + 14
     for _, e in ipairs(COMPONENTES) do pestana(e) end
-    local x0, cw = 340, (W - 340 - 30 - 40) / 3
+    local x0, cw = 330, (W - 330 - 30 - 40) / 3
     local mueble = CATALOGO.por_id[OS.pagina]
     if mueble then
         for i, n in ipairs(mueble.niveles) do
-            local yy = 112 + (i - 1) * 150
+            local yy = 112 + (i - 1) * 140
             local tengo, sig = G.niveles[mueble.id] >= i, G.niveles[mueble.id] + 1 == i
             local viene = pedido_en_camino(mueble.id)
-            c(x0, yy, W - x0 - 30, 136, 0.13, 0.13, 0.18, 1, 12)
-            t(x0 + 28, yy + 28, n[1], 26, 1, 1, 1, 1, 2)
-            t(x0 + 28, yy + 74, tengo and "Ya es tuyo" or (sig and "Entrega de Sahara incluida" or "Compra antes el nivel anterior"), 17, 0.75, 0.75, 0.82)
-            if tengo then t(W - 60, yy + 52, "TUYO", 22, 0.5, 0.95, 0.55, 1, 2, 2)
+            c(x0, yy, W - x0 - 30, 126, 0.15, 0.15, 0.16, 1, 7)
+            t(x0 + 28, yy + 28, n[1], 22, 1, 1, 1, 1, 1)
+            t(x0 + 28, yy + 68, tengo and "Ya es tuyo" or (sig and "Entrega de Sahara incluida" or "Compra antes el nivel anterior"), 15, 0.7, 0.7, 0.74)
+            if tengo then t(W - 60, yy + 50, "Comprado", 17, 0.45, 0.8, 0.5, 1, 1, 2)
             elseif sig then
-                boton(W - 330, yy + 38, 270, 60, viene and "En camino" or ("Pedir  " .. dinero_texto(n[2])), function() comprar_mueble(mueble) end, viene and 0.3 or 0.95, viene and 0.3 or 0.5, viene and 0.35 or 0.1, 20)
-            else t(W - 60, yy + 52, dinero_texto(n[2]), 22, 0.5, 0.5, 0.56, 1, 1, 2) end
+                boton(W - 270, yy + 40, 210, 46, viene and "En camino" or ("Pedir  " .. dinero_texto(n[2])), function() comprar_mueble(mueble) end, not viene and NARANJA or nil)
+            else t(W - 60, yy + 50, dinero_texto(n[2]), 18, 0.5, 0.5, 0.54, 1, 0, 2) end
         end
     end
     for _, e in ipairs(COMPONENTES) do
@@ -2036,14 +2596,16 @@ function P.sahara()
             for i, m in ipairs(e.modelos) do
                 local x, yy = x0 + ((i - 1) % 3) * (cw + 20), 108 + math.floor((i - 1) / 3) * 316
                 local puesto, viene = G.modelos[e.id] == m[1], pedido_en_camino(e.id)
-                c(x, yy, cw, 304, 0.13, 0.13, 0.18, 1, 12)
+                c(x, yy, cw, 304, 0.15, 0.15, 0.16, 1, 7)
                 local iw = math.min(cw - 24, 290)
                 img(m[1], x + (cw - iw) / 2, yy + 10, iw, iw * 220 / 360)
-                t(x + 16, yy + 194, m[2], 18, 1, 1, 1, 1, 2)
-                for k = 1, NIVEL_MAX_PC do c(x + 16 + (k - 1) * 46, yy + 224, 40, 8, k <= m[3] and 0.95 or 0.25, k <= m[3] and 0.5 or 0.25, k <= m[3] and 0.1 or 0.3, 1, 3) end
+                t(x + 16, yy + 194, m[2], 17, 1, 1, 1, 1, 1)
+                for k = 1, NIVEL_MAX_PC do
+                    local si = k <= m[3]
+                    c(x + 16 + (k - 1) * 44, yy + 226, 40, 5, si and NARANJA[1] or 0.27, si and NARANJA[2] or 0.27, si and NARANJA[3] or 0.28, 1, 2)
+                end
                 local texto = puesto and "Instalado" or (viene and viene.modelo == m[1] and "En camino") or (m[3] < G.pc[e.id] and "El tuyo es mejor") or ("Pedir  " .. dinero_texto(m[4]))
-                local venta = texto:sub(1, 5) == "Pedir"
-                boton(x + 16, yy + 244, cw - 32, 46, texto, function() comprar_componente(e, m) end, venta and 0.95 or 0.25, venta and 0.5 or 0.25, venta and 0.1 or 0.3)
+                boton(x + 16, yy + 246, cw - 32, 42, texto, function() comprar_componente(e, m) end, texto:sub(1, 5) == "Pedir" and NARANJA or nil)
             end
         end
     end
@@ -2051,42 +2613,48 @@ end
 
 function P.mipc()
     local W = OS.W
-    OS.marco("Mi PC")
-    local x, y = W / 2 - 620, 130
+    OS.marco("Informacion del sistema", "mipc")
+    local x, y = W / 2 - 620, 80
+    t(x, y, "Informacion del sistema", 26, 1, 1, 1, 1, 2)
+    y = y + 56
     for i, e in ipairs(COMPONENTES) do
-        local puesto
+        local puesto = e.modelos[1]
         for _, m in ipairs(e.modelos) do if m[1] == G.modelos[e.id] then puesto = m end end
-        local xx, yy = x + ((i - 1) % 2) * 630, y + math.floor((i - 1) / 2) * 190
-        c(xx, yy, 610, 172, 0.13, 0.13, 0.18, 1, 12)
-        img(puesto[1], xx + 14, yy + 14, 234, 143)
-        t(xx + 270, yy + 26, e.nombre, 16, 0.75, 0.75, 0.82)
-        t(xx + 270, yy + 50, puesto[2], 21, 1, 1, 1, 1, 2)
-        boton(xx + 270, yy + 104, 200, 46, "Mejorar", function() OS.pagina = e.id; OS.ir("sahara") end, 0.95, 0.5, 0.1)
+        local yy = y + (i - 1) * 104
+        c(x, yy, 1240, 96, 0.15, 0.15, 0.16, 1, 6)
+        img(puesto[1], x + 14, yy + 9, 128, 78)
+        t(x + 170, yy + 22, e.nombre, 14, 0.7, 0.7, 0.74)
+        t(x + 170, yy + 46, puesto[2], 19, 1, 1, 1, 1, 1)
+        boton(x + 1080, yy + 27, 140, 42, "Mejorar", function() OS.pagina = e.id; OS.ir("sahara") end)
     end
+    y = y + 436
     local q = math.floor(calidad_setup())
-    c(x, 530, 1240, 250, 0.13, 0.13, 0.18, 1, 12)
-    t(x + 30, 552, "Calidad del setup  " .. q .. "/100   (" .. resolucion(q) .. ")", 24, 1, 1, 1, 1, 2)
-    c(x + 30, 600, 1180, 20, 0.25, 0.25, 0.3, 1, 8)
-    c(x + 30, 600, math.max(10, 11.8 * q), 20, 0.95, 0.35, 0.6, 1, 8)
-    t(x + 30, 644, string.format("Seguidores %d      Directos %d      Record %d viendo      Retos %d      Ganado %s", G.seguidores, G.directos, G.record, G.retos, dinero_texto(G.ganado)), 19, 0.85, 0.85, 0.9)
-    t(x + 30, 690, (A.pc_limpia or 0) > A.reloj and "PC limpia: menos lag" or "La PC tiene polvo: levantate y limpia la torre", 18, 1, 0.85, 0.4)
-    t(x + 30, 724, (A.mesa_limpia or 0) > A.reloj and "Mesa ordenada: mejor imagen" or "La mesa esta desordenada: puedes ordenarla", 18, 1, 0.85, 0.4)
+    c(x, y, 1240, 230, 0.15, 0.15, 0.16, 1, 6)
+    t(x + 26, y + 20, "Calidad del setup  " .. q .. "/100   (" .. resolucion(q) .. ")", 19, 1, 1, 1, 1, 1)
+    c(x + 26, y + 58, 1188, 6, 0.27, 0.27, 0.28, 1, 3)
+    c(x + 26, y + 58, math.max(6, 11.88 * q), 6, 0.35, 0.68, 1, 1, 3)
+    t(x + 26, y + 86, string.format("Seguidores %d      Directos %d      Record %d viendo      Retos %d      Ganado %s", G.seguidores, G.directos, G.record, G.retos, dinero_texto(G.ganado)), 16, 0.85, 0.85, 0.88)
+    t(x + 26, y + 130, (A.pc_limpia or 0) > A.reloj and "PC limpia: menos lag" or "La PC tiene polvo: levantate y limpia la torre", 15, 0.7, 0.7, 0.74)
+    t(x + 26, y + 162, (A.mesa_limpia or 0) > A.reloj and "Mesa ordenada: mejor imagen" or "La mesa esta desordenada: puedes ordenarla", 15, 0.7, 0.7, 0.74)
 end
 
 function P.ajustes()
     local W = OS.W
-    OS.marco("Ajustes")
-    local x, y = W / 2 - 400, 140
+    OS.marco("Configuracion", "ajustes")
+    local x, y = W / 2 - 450, 80
+    t(x, y, "Configuracion", 26, 1, 1, 1, 1, 2)
+    y = y + 56
     local function fila(nombre, valor, b1, f1, b2, f2)
-        c(x, y, 800, 90, 0.13, 0.13, 0.18, 1, 12)
-        t(x + 28, y + 18, nombre, 20, 1, 1, 1, 1, 2)
-        t(x + 28, y + 50, valor, 16, 0.75, 0.75, 0.82)
-        boton(x + 440, y + 20, 160, 50, b1, f1)
-        if b2 then boton(x + 616, y + 20, 160, 50, b2, f2) end
-        y = y + 104
+        c(x, y, 900, 82, 0.15, 0.15, 0.16, 1, 6)
+        t(x + 26, y + 16, nombre, 17, 1, 1, 1, 1, 1)
+        t(x + 26, y + 45, valor, 14, 0.7, 0.7, 0.74)
+        boton(x + 560, y + 20, 150, 42, b1, f1)
+        if b2 then boton(x + 724, y + 20, 150, 42, b2, f2) end
+        y = y + 90
     end
-    local n = numero(G.fondo, 1)
-    fila("Fondo de pantalla", (FONDOS[n] or FONDOS[1])[1], "Cambiar", function() G.fondo = n % #FONDOS + 1; A.sucio = true end)
+    local n = limitar(numero(G.fondo, 1), 1, #FONDOS)
+    fila("Idioma", G.idioma == 2 and "Espanol" or "English", "Cambiar", OS.cambiar_idioma)
+    fila("Fondo de pantalla", FONDOS[n], "Cambiar", function() G.fondo = n % #FONDOS + 1; A.sucio = true end)
     fila("Volumen", math.floor(OS.web_volumen * 100 + 0.5) .. "%", "Bajar", function() OS.web_volumen = limitar(OS.web_volumen - 0.1, 0, 1) end,
         "Subir", function() OS.web_volumen = limitar(OS.web_volumen + 0.1, 0, 1) end)
     fila("Altavoces", OS.silencio and "En silencio" or ((CATALOGO.por_id.altavoces.niveles[G.niveles.altavoces] or { "Los del monitor" })[1]), OS.silencio and "Activar" or "Silenciar",
@@ -2095,54 +2663,16 @@ function P.ajustes()
     fila("Apagar la PC", "Te levantas de la silla", "Apagar", function() OS.apagar(true) end)
 end
 
--- Minijuego: un flamenco que salta sillas de playa.
-function J.saltar()
-    if not J.activo then
-        J.activo, J.y, J.vy, J.x, J.puntos, J.siguiente = true, 0, 0, {}, 0, 0.8
-        J.perdio = false
-    elseif J.y <= 0.001 then J.vy = 2.5 end
-end
-function J.atender(dt)
-    if not J.activo then return end
-    J.vy = J.vy - 6.8 * dt
-    J.y = math.max(0, J.y + J.vy * dt)
-    if J.y == 0 and J.vy < 0 then J.vy = 0 end
-    local v = 0.55 + math.min(0.5, J.puntos * 0.012)
-    J.siguiente = J.siguiente - dt
-    if J.siguiente <= 0 then
-        table.insert(J.x, { x = 1.05, h = 0.11 + math.random() * 0.09 })
-        J.siguiente = 0.95 + math.random() * 0.9
-    end
-    for i = #J.x, 1, -1 do
-        local o = J.x[i]
-        o.x = o.x - v * dt
-        if o.x < 0.18 and o.x > 0.12 and J.y < o.h then
-            J.activo, J.perdio = false, true
-            if J.puntos > numero(G.record_juego, 0) then G.record_juego = J.puntos; A.sucio = true end
-            if en_vivo and cada("perdio", 6) then reaccion("fallo", 3, 0.08) end
-            return
-        end
-        if o.x < -0.05 then
-            table.remove(J.x, i)
-            J.puntos = J.puntos + 1
-            if J.puntos % 10 == 0 and en_vivo then reaccion("jugada", 4, 0.25) end
-        end
-    end
-end
-
-function P.juego()
-    local W = OS.W
-    OS.marco("Flamingo Run")
-    J.zona = { x = 30, y = 108, w = W - 60, h = 860 }
-    boton(30, 108, W - 60, 860, nil, J.saltar)
-    t(W / 2, 1000, "Clic, Enter o X para saltar        Record " .. numero(G.record_juego, 0), 19, 0.8, 0.8, 0.86, 1, 0, 1)
-end
-
 function OS.armar()
     OS.lista, OS.botones = {}, {}
-    local app = OS.app:sub(1, 4) == "web:" and "web" or OS.app
-    if app ~= "juego" and app ~= "tuich" then J.zona = nil end
-    P[app]()
+    -- Hora y fecha de Vice City
+    local h, m = N("CLOCK::GET_CLOCK_HOURS", "->i32"), N("CLOCK::GET_CLOCK_MINUTES", "->i32")
+    if type(h) == "number" and type(m) == "number" then OS.hora = string.format("%02d:%02d", h, m) end
+    local d, mes, a = N("CLOCK::GET_CLOCK_DAY_OF_MONTH", "->i32"), N("CLOCK::GET_CLOCK_MONTH", "->i32"), N("CLOCK::GET_CLOCK_YEAR", "->i32")
+    if type(d) == "number" and type(mes) == "number" and type(a) == "number" then
+        OS.fecha = G.idioma == 2 and string.format("%d/%d/%d", d, mes + 1, a) or string.format("%d/%d/%d", mes + 1, d, a)
+    end
+    P[OS.app:sub(1, 4) == "web:" and "web" or OS.app]()
     OS.barra()
     OS.rehacer, OS.proximo = false, A.reloj + 0.15
 end
@@ -2175,18 +2705,18 @@ end
 -- Se llama en cada momento mientras la PC esta encendida o encendiendose.
 function OS.atender(dt)
     if OS.pendiente then
-        if menu.abierto or modo or A.muerto_ahora or distancia_setup() > 5 then OS.pendiente = nil; CAM.quitar(0); return end
+        if menu.abierto or modo or A.muerto_ahora or distancia_setup() > 5 then OS.pendiente, OS.acercando = nil, nil; CAM.quitar(0); return end
         bloquear_botones()
-        if A.sentado or (not asiento and A.reloj > OS.pendiente - 29) then
-            if A.sentado and A.reloj < (A.sentado_desde or 0) + 1.2 then return end
+        if A.sentado or not asiento or A.reloj > OS.pendiente then
+            if A.sentado and A.reloj < (A.sentado_desde or 0) + 1.2 and A.reloj < OS.pendiente then return end
             if not OS.acercando then
                 OS.acercando = A.reloj + 1.3
                 A.saldo = mover_dinero(0)
             end
             -- La vista se acerca al monitor antes de encender.
             local y, z = CAM.monitor()
-            local x0, y0, z0 = del_setup(0, y - 0.55, z)
-            local tx, ty, tz = del_setup(0, y, z)
+            local x0, y0, z0 = CAM.del_setup(0, y - 0.55, z)
+            local tx, ty, tz = CAM.del_setup(0, y, z)
             CAM.mirar(x0, y0, z0, tx, ty, tz, 45, nil, 900)
             if A.reloj > OS.acercando then
                 OS.pendiente, OS.acercando = nil, nil
@@ -2202,9 +2732,9 @@ function OS.atender(dt)
     if A.muerto_ahora or A.en_auto_ahora or not G.lugar or distancia_setup() > 5 then OS.apagar(false); return end
     bloquear_botones()
     for _, k in ipairs(QUIETO) do N("PAD::DISABLE_CONTROL_ACTION", "i32,u32,b->", 0, k, true) end
-    if A.reloj < OS.nace + 1.6 then OS.raton = nil; return end -- pantalla de arranque
+    if A.reloj < OS.nace + 2.6 then OS.raton = nil; return end -- pantalla de arranque
     if vise.input.just_pressed(AJUSTES.tecla_menu) then
-        if OS.app:sub(1, 4) == "web:" then OS.ir("escritorio") else OS.apagar(true); return end
+        if OS.app ~= "escritorio" then OS.ir("escritorio") else OS.apagar(true); return end
     end
     local web = OS.app:sub(1, 4) == "web:" and OS.web_visible
     local ex, ey = vise.input.pad_axis("LX"), vise.input.pad_axis("LY")
@@ -2216,30 +2746,50 @@ function OS.atender(dt)
         if vise.input.pad_just_pressed("CROSS") then OS.mandar({ cmd = "clic" }) end
         if vise.input.pad_just_pressed("CIRCLE") then OS.ir("escritorio") end
     else
-        if math.abs(ex) + math.abs(ey) > 0.08 then OS.cx, OS.cy = OS.cx + ex * math.abs(ex) * 1500 * dt, OS.cy - ey * math.abs(ey) * 1500 * dt end
-        local clic = pulsa("ENTER", "CROSS") or vise.input.just_pressed("SPACE")
+        local clic = false
         if OS.raton then
             OS.cx, OS.cy = OS.cx + OS.raton.dx, OS.cy + OS.raton.dy
-            clic = clic or OS.raton.clic > 0
+            clic = OS.raton.clic > 0
             OS.raton = nil
         end
-        if pulsa("UP", "DPAD_UP") then OS.saltar(0, -1) end
-        if pulsa("DOWN", "DPAD_DOWN") then OS.saltar(0, 1) end
-        if pulsa("LEFT", "DPAD_LEFT") then OS.saltar(-1, 0) end
-        if pulsa("RIGHT", "DPAD_RIGHT") then OS.saltar(1, 0) end
-        OS.cx, OS.cy = limitar(OS.cx, 0, OS.W), limitar(OS.cy, 0, 1080)
-        if clic then
-            local b = OS.bajo_cursor()
-            if b then b.accion(); OS.rehacer = true; A.saldo = mover_dinero(0) end
-            if not OS.abierto then return end
-        elseif pulsa("BACKSPACE", "CIRCLE") then
-            if OS.app == "escritorio" then OS.apagar(true); return end
-            OS.ir("escritorio")
+        if J.actual and J.zona and not OS.inicio then
+            -- Fuera de la zona de juego el raton sigue siendo el del escritorio.
+            local z = J.zona
+            if clic and J.actual.id ~= "bf" and (OS.cy < z.y or OS.cy > z.y + z.h) then
+                local b = OS.bajo_cursor()
+                if b then b.accion(); OS.rehacer = true end
+            else
+                local cx, cy = OS.cx, OS.cy
+                J.atender(dt, clic)
+                if J.actual and J.actual.id ~= "bf" then OS.cx, OS.cy = limitar(cx, 0, OS.W), limitar(cy, 0, 1080) end
+            end
+        else
+            if math.abs(ex) + math.abs(ey) > 0.08 then OS.cx, OS.cy = OS.cx + ex * math.abs(ex) * 1500 * dt, OS.cy - ey * math.abs(ey) * 1500 * dt end
+            clic = clic or pulsa("ENTER", "CROSS") or vise.input.just_pressed("SPACE")
+            if pulsa("UP", "DPAD_UP") then OS.saltar(0, -1) end
+            if pulsa("DOWN", "DPAD_DOWN") then OS.saltar(0, 1) end
+            if pulsa("LEFT", "DPAD_LEFT") then OS.saltar(-1, 0) end
+            if pulsa("RIGHT", "DPAD_RIGHT") then OS.saltar(1, 0) end
+            OS.cx, OS.cy = limitar(OS.cx, 0, OS.W), limitar(OS.cy, 0, 1080)
+            if clic then
+                local b = OS.bajo_cursor()
+                if b then b.accion(); OS.rehacer = true; A.saldo = mover_dinero(0) end
+                if not OS.abierto then return end
+            elseif pulsa("BACKSPACE", "CIRCLE") then
+                if OS.inicio then OS.inicio, OS.rehacer = false, true
+                elseif OS.app == "escritorio" then OS.apagar(true); return
+                else OS.ir(OS.app == "canal" and "explorar" or "escritorio") end
+            end
         end
     end
-    J.atender(dt)
     if OS.rehacer or A.reloj > (OS.proximo or 0) then OS.armar() end
-    if OS.hueco and (OS.app == "tuich" or OS.app == "camara") then CAM.directo(OS.hueco) end
+    if OS.app == "canal" and V.canal then
+        CAM.lejos = true
+        V.atender(OS.hueco)
+    elseif OS.hueco then
+        CAM.lejos = false
+        CAM.directo(OS.hueco, OS.app == "juegos")
+    end
     if OS.musica and en_vivo and not OS.silencio and cada("musica", 45) then reaccion("musica", 2, 0.05) end
 end
 
@@ -2280,7 +2830,7 @@ vise.on_tick(function(dt)
     if not vise.native.available() then return end
     local ped = N("PLAYER::PLAYER_PED_ID", "->h")
     if not existe(ped) then A.ped = nil; return end
-    if A.ped and A.ped ~= ped then A.sentado, asiento = false, nil; cancelar_entrega(); INTER.trabajo = nil; OS.apagar(false) end -- cambiaste de personaje
+    if A.ped and A.ped ~= ped then A.sentado, asiento = false, nil; cancelar_entrega(); INTER.trabajo = nil; choque_silla(true); OS.apagar(false) end -- cambiaste de personaje
     A.ped = ped
     local x, y, z = N("ENTITY::GET_ENTITY_COORDS", "h,b->v3", ped, true)
     if not x then return end
@@ -2352,6 +2902,576 @@ vise.on_unload(function(motivo)
     end
 end)
 
+-- 9b. IDIOMA ------------------------------------------------------------------
+-- El archivo esta escrito en espanol y al dibujar se cambia al idioma elegido.
+-- Para corregir una frase, cambia lo que va despues del "=".
+-- English is the default language: every line is  spanish=english
+local INGLES = {}
+for linea in string.gmatch([[
+Mesa=Desk
+Mesa barata=Cheap desk
+Mesa negra=Black desk
+Mesa de oficina=Office desk
+Mesa premium=Premium desk
+Silla=Chair
+Silla usada=Used chair
+Silla comoda=Comfy chair
+Silla ejecutiva=Executive chair
+Silla gamer=Gaming chair
+Monitores=Monitors
+Monitor de tubo=CRT monitor
+Monitor LCD=LCD monitor
+Dos monitores=Two monitors
+Tres monitores=Three monitors
+Teclado y mouse=Keyboard & mouse
+Teclado y mouse basicos=Basic keyboard & mouse
+Mouse gamer=Gaming mouse
+Mouse gamer y auriculares=Gaming mouse & headset
+Camara=Camera
+Camara de accion=Action camera
+Camara digital=Digital camera
+Camara profesional=Pro camera
+Microfono=Microphone
+Auriculares con microfono=Headset with mic
+Microfono de mesa=Desk microphone
+Microfono de estudio=Studio microphone
+Luces=Lights
+Lampara de escritorio=Desk lamp
+Lampara de pie=Floor lamp
+Luces y neon=Lights & neon
+Altavoces=Speakers
+Altavoz Sahara=Sahara speaker
+Altavoces de estudio=Studio speakers
+Equipo de fiesta=Party sound system
+Procesador=Processor
+Tarjeta grafica=Graphics card
+Grafica usada=Used graphics card
+Memoria RAM=Memory (RAM)
+Internet=Internet
+Wifi del vecino=Neighbor's Wi-Fi
+Cable 300 Mbps=Cable 300 Mbps
+Fibra 1 Gbps=Fiber 1 Gbps
+Fibra 10 Gbps=Fiber 10 Gbps
+buenas buenas=hey hey
+primera vez que te veo, me quedo=first time here, I'm staying
+que bien se ve la ciudad=the city looks great
+saludos desde Quito=greetings from Quito
+saludos desde Buenos Aires=greetings from Buenos Aires
+haz algo loco=do something crazy
+donde es eso?=where is that?
+alguien mas lo ve en el trabajo?=anyone else watching at work?
+te sigo hace meses=been following for months
+ponte musica=put some music on
+F por los que se fueron=F for those who left
+esto es mejor que la tele=this beats TV
+vamos a la playa=let's go to the beach
+que hambre tengo=I'm so hungry
+mod cuando=mod when
+roba un auto lindo=steal a nice car
+pide pizza=order a pizza
+jajajaja=hahahaha
+el mejor directo de Vice City=best stream in Vice City
+sigue asi crack=keep it up, legend
+que juego es?=what game is this?
+buenas noches a todos=good night everyone
+sube el volumen=turn the volume up
+esa partida la ganas=you've got this match
+enfocate!!=focus!!
+que buen setup=what a nice setup
+que PC tienes?=what PC do you have?
+haz un tour del setup=do a setup tour
+gg=gg
+otra, otra!=again, again!
+te la jugaste=risky move
+que manco jaja=so bad haha
+toma agua=drink some water
+postura!!=posture!!
+llevas horas ahi sentado=you've been sitting for hours
+saluda al chat=say hi to chat
+nivel profesional=pro level
+clip de eso=clip that
+yo lo hacia mejor=I'd do it better
+esa silla se ve comoda=that chair looks comfy
+PRIMERO=FIRST
+llegue!!=I made it!!
+por fin en vivo=finally live
+buenas!!=hello!!
+me salte la clase por esto=I skipped class for this
+ya era hora=about time
+FRENA=BRAKE
+vas volando=you're flying
+nos vamos a matar=we're gonna die
+MAS RAPIDO=FASTER
+ese velocimetro explota=that speedo is gonna blow
+agarrense=hold on
+JAJAJA el auto=HAHAHA the car
+quien te dio la licencia=who gave you a license
+ese auto era nuevo=that car was new
+clip clip clip=clip clip clip
+auch=ouch
+el seguro no cubre eso=insurance won't cover that
+manejas con los pies?=do you drive with your feet?
+que haces??=what are you doing??
+tranquilo vaquero=easy, cowboy
+PUM PUM=BANG BANG
+te van a bannear=you'll get banned
+se armo=here we go
+corran=run
+la policia!!=the cops!!
+corre corre corre=run run run
+te estan buscando=they're after you
+mi mama me dijo que no viera esto=mom told me not to watch this
+ESTRELLAS=STARS
+escondete en un callejon=hide in an alley
+los perdiste, crack=you lost them, legend
+maestro del escape=escape master
+imposible jajaja=impossible hahaha
+ni la vieron venir=they never saw it coming
+F=F
+F en el chat=F in the chat
+jajaja no puede ser=hahaha no way
+F F F=F F F
+se murio en vivo=died on stream
+RIP=RIP
+descansa rey=rest easy king
+VUELA=FLY
+eso fue un salto olimpico=that was an olympic jump
+aterriza como puedas=land it however you can
+10 de 10=10 out of 10
+cuidado los caimanes=watch out for gators
+el telefono!!=the phone!!
+nada nada nada=swim swim swim
+QUE JUGADA=WHAT A PLAY
+WOOOOO=WOOOOO
+clip de eso YA=clip that NOW
+eres un pro=you're a pro
+imposible esa=no way you hit that
+aim perfecto=perfect aim
+jajaja que malo=hahaha so bad
+eso dolio verlo=that hurt to watch
+apaga y vamonos=pack it up
+fue el lag seguro=must have been lag
+mi abuela juega mejor=my grandma plays better
+hola!!=hi!!
+me saludo a mi=they said hi to me
+saludos desde Guayaquil=greetings from Guayaquil
+saludos desde Montevideo=greetings from Montevideo
+aqui presente=present
+holaaa crack=heyyy legend
+YO YO YO=ME ME ME
+nunca gano nada=I never win anything
+que gane yo porfa=let me win please
+SORTEO!!=GIVEAWAY!!
+ya compre la vitrina=already bought the trophy case
+arreglado jaja=rigged haha
+anuncios no...=not ads...
+voy por agua=getting some water
+otro anuncio??=another ad??
+bueno, hay que comer=well, gotta eat
+me salio uno de Sahara=I got a Sahara one
+temazo=what a tune
+como se llama esa cancion?=what's that song?
+que buena musica=great music
+esa la bailo yo=I'd dance to that
+pasa la playlist=share the playlist
+te escuchamos=we hear you
+ese ASMR=that ASMR
+que voz de radio=radio voice
+1 2 3 probando=1 2 3 testing
+se oye clarito=crystal clear
+UNBOXING!!=UNBOXING!!
+que sera que sera=what is it, what is it
+abre abre abre=open open open
+me encanta esta parte=I love this part
+directo a la caja=straight to the box
+huele a nuevo=smells new
+Sahara nunca falla=Sahara never fails
+que envidia=so jealous
+LAG=LAG
+se ve pixelado=it's pixelated
+se congelo?=did it freeze?
+cambia esa PC por favor=upgrade that PC please
+estoy viendo un powerpoint=I'm watching a slideshow
+F5 F5 F5=F5 F5 F5
+que nitido se ve=so sharp
+esa calidad si=now that's quality
+parece de cine=looks like a movie
+se escucha increible=sounds amazing
+ESA DONACION=THAT DONATION
+que generoso=so generous
+yo tengo 2 pesos nomas=I only have 2 bucks
+gracias por apoyar=thanks for the support
+HAZLO=DO IT
+no te atreves=you won't
+reto reto reto=dare dare dare
+dale que puedes=come on, you can
+LO LOGRO=THEY DID IT
+increible=incredible
+me debes una apuesta=you owe me a bet
+leyenda=legend
+buuu=booo
+cobarde=coward
+bueno, a la proxima=oh well, next time
+yo si lo hacia=I would have done it
+sigue asi=keep it up
+para la PC nueva=for the new PC
+comprate algo rico=buy something tasty
+no se lo digas a mi esposa=don't tell my wife
+saludame!=say hi to me!
+por las risas=for the laughs
+para la fianza=for bail
+te lo ganaste=you earned it
+No pude leer tu dinero, no te cobre nada=Couldn't read your cash, nothing charged
+El juego no acepto el pago=The game rejected the payment
+Torre de la PC=PC tower
+No pude sentarte: haz el directo de pie=Couldn't sit you down: stream standing up
+Llega a 160 km/h=Reach 160 km/h
+Consigue 2 estrellas=Get 2 stars
+Vuela 1 segundo en un vehiculo=Fly 1 second in a vehicle
+Conduce 60 s sin chocar=Drive 60 s without crashing
+Nada 10 segundos=Swim for 10 seconds
+Pierde a la policia=Lose the police
+Aguanta 2 minutos en el setup=Stay 2 minutes at your setup
+directo empezado=stream started
+Sahara: paquete entregado=Sahara: package delivered
+Tu pedido te espera=Your order is waiting
+Ve a tu setup para recibirlo=Go to your setup to receive it
+Pedido en camino=Order on the way
+Tu repartidor esta aqui=Your delivery is here
+Quedate cerca para recibir la caja=Stay close to receive the box
+Paquete entregado=Package delivered
+Abriendo el paquete...=Opening the package...
+Instala tu pedido=Install your order
+Instalando...=Installing...
+Acercate a tu setup=Get closer to your setup
+Donde te sientas=Where you sit
+Ya tienes lo mejor=You already have the best
+Primero coloca tu setup=Place your setup first
+Ya viene en camino=Already on the way
+Ya lo tienes instalado=Already installed
+El que tienes es mejor=Yours is better
+nada=none
+EN CAMINO=ON THE WAY
+MAX=MAX
+Terminar directo=End stream
+Empezar directo=Start stream
+Cerca del setup te sientas solo=Near the setup you sit down by yourself
+Usar la PC=Use the PC
+Internet, TUICH, camara, tienda y mas=Internet, TUICH, camera, store and more
+Levantarme=Stand up
+Sentarme=Sit down
+Sentarte sin encender la PC=Sit without turning the PC on
+Mover todo el setup=Move the whole setup
+Comprar y colocar setup=Buy and place setup
+Ponlo donde quieras, en cualquier casa=Put it anywhere, in any house
+Mejorar equipo=Upgrade gear
+Mesa, silla, monitores, camara, microfono, luces=Desk, chair, monitors, camera, mic, lights
+Mejorar la PC=Upgrade the PC
+Menos lag y mejor imagen=Less lag and better picture
+Mover pieza por pieza=Move piece by piece
+Ajusta cada objeto y tu asiento=Adjust each object and your seat
+Guardar el setup=Store the setup
+Lo quita de aqui. Conservas las mejoras=Removes it from here. You keep the upgrades
+Setup guardado: colocalo gratis cuando quieras=Setup stored: place it for free anytime
+Ver modelos=See models
+INSTALADO=INSTALLED
+Lo tienes puesto=Currently fitted
+Pedir a Sahara=Order from Sahara
+EN VIVO=LIVE
+MEJORAR EQUIPO=UPGRADE GEAR
+MEJORAR LA PC=UPGRADE THE PC
+Setup colocado. Acercate y empieza tu directo=Setup placed. Get close and start your stream
+Cambios guardados=Changes saved
+Primero termina con tu pedido=Finish with your order first
+Limpiar la PC por dentro=Clean the inside of the PC
+Limpiando el polvo...=Cleaning the dust...
+PC limpia: menos lag durante 10 minutos=PC cleaned: less lag for 10 minutes
+Ordenar la mesa=Tidy the desk
+Ordenando la mesa...=Tidying the desk...
+Mesa ordenada: tu directo se ve mejor durante 10 minutos=Desk tidied: your stream looks better for 10 minutes
+Terminar el directo=End the stream
+Empezar un directo=Start a stream
+Probar el microfono=Test the microphone
+Probando, probando... se escucha perfecto=Testing, testing... sounds perfect
+Cambiar la luz=Change the light
+Luz rosa=Pink light
+Luz azul=Blue light
+Luz morada=Purple light
+Luz calida=Warm light
+Luz apagada=Light off
+Luz: rosa=Light: pink
+Luz: azul=Light: blue
+Luz: morada=Light: purple
+Luz: calida=Light: warm
+Luz: apagada=Light: off
+Luz: compra luces=Light: buy lights
+Encender los altavoces=Turn the speakers on
+Silenciar los altavoces=Mute the speakers
+Altavoces en silencio=Speakers muted
+Altavoces encendidos=Speakers on
+Encender la PC=Turn on the PC
+Borrar o Circulo para levantarte=Backspace or Circle to stand up
+Solo charlando=Just chatting
+Cafe, musica y chisme=Coffee, music and gossip
+Vida en el pantano=Swamp life
+Hoy les cuento lo del caiman=Today: the gator story
+Moda=Fashion
+Abriendo zapatillas carisimas=Unboxing overpriced sneakers
+Deportes=Sports
+Viendo sus trucos (y caidas)=Reviewing your tricks (and falls)
+La abuela lee sus mensajes=Grandma reads your messages
+Musica=Music
+Freestyle con palabras del chat=Freestyle with chat's words
+Arte=Art
+Pintando un mural digital=Painting a digital mural
+Salsa toda la noche=Salsa all night
+No puedo dormir, hablemos=Can't sleep, let's talk
+Viajes=Travel
+Me perdi en Vice City=I got lost in Vice City
+Podcast=Podcast
+Como ganar tu primer millon=How to make your first million
+Bienestar=Wellness
+Respira conmigo 10 horas=Breathe with me for 10 hours
+Hola, hola! Bienvenido al directo=Hey, hey! Welcome to the stream
+Mira quien llego! Ponte comodo=Look who's here! Get comfy
+Que bueno verte por aqui=Good to see you here
+Que?! Muchisimas gracias, de verdad=What?! Thank you so much, really
+Eres un crack, gracias por el apoyo=You're a legend, thanks for the support
+Con esto pago la renta, gracias!=That pays my rent, thank you!
+Gracias por pasar, nos vemos=Thanks for stopping by, see you
+Cuidate mucho, vuelve pronto=Take care, come back soon
+Un saludo para ti, colega streamer!=A shout-out to you, fellow streamer!
+Te sigo hace rato, me encanta tu contenido=I've followed you for a while, love your content
+Hoy el trafico en Vice City estaba imposible=Traffic in Vice City was impossible today
+El chat no me deja en paz, los quiero=Chat won't leave me alone, love you all
+Alguien sabe por que hay un caiman en mi piscina?=Does anyone know why there's a gator in my pool?
+Si llegamos a la meta me rapo la cabeza=If we hit the goal I'll shave my head
+Mi vecino volvio a robar el internet=My neighbor is stealing my internet again
+Ayer vi cinco persecuciones desde mi ventana=I saw five car chases from my window yesterday
+No, no voy a decir donde vivo=No, I'm not telling you where I live
+Leo un mensaje mas y me voy a comer=One more message and I'm off to eat
+Dejen de donar para que cante, no voy a cantar=Stop donating to make me sing, I won't sing
+Se me enfrio el cafe otra vez=My coffee went cold again
+Este es el mejor chat de toda Leonida=This is the best chat in all of Leonida
+Ese clip de ayer ya lo vio hasta mi mama=Even my mom has seen yesterday's clip
+Si se corta es por la tormenta, no por la renta=If it cuts out it's the storm, not the rent
+Prometo que manana empiezo temprano=I promise I'll start early tomorrow
+Hola! Saludos desde mi setup=Hi! Greetings from my setup
+Dono $50=Donated $50
+Tu=You
+Pelea=Brawler
+Disparos=Shooter
+Caza=Hunting
+Plataformas=Platformer
+A D W S o stick: moverte     Espacio o X: golpear     E o Triangulo: patada giratoria=A D W S or stick: move     Space or X: punch     E or Triangle: spin kick
+W A S D o stick: moverte     Raton o stick derecho: apuntar     Clic o R2: disparar     E o L1: rebobinar=W A S D or stick: move     Mouse or right stick: aim     Click or R2: shoot     E or L1: rewind
+Raton o stick: apuntar     Clic o X: disparar     R o Cuadrado: recargar     No le des al flamenco=Mouse or stick: aim     Click or X: shoot     R or Square: reload     Don't hit the flamingo
+A D o stick: moverte     Espacio o X: saltar     E o L1: cambiar entre luz y sombra=A D or stick: move     Space or X: jump     E or L1: switch between light and shadow
+Lo lograste=You did it
+Fin del juego=Game over
+Nuevo record=New record
+Enter o X para jugar otra vez, Borrar o Circulo para salir=Enter or X to play again, Backspace or Circle to leave
+LUZ=LIGHT
+SOMBRA=SHADOW
+Rebobinar listo=Rewind ready
+Rebobinar=Rewind
+Recargando...=Reloading...
+Bahia de noche=Bay at night
+Dunas=Dunes
+Oceano profundo=Deep ocean
+Grafito=Graphite
+Sin filtro=None
+Filtro: Sin filtro=Filter: none
+Filtro: Calido=Filter: warm
+Filtro: Frio=Filter: cool
+Filtro: Noche=Filter: night
+Filtro: Cine=Filter: cinema
+Vista: Webcam=View: webcam
+Vista: Lateral=View: side
+Vista: Desde atras=View: from behind
+Primer directo, no se rian=First stream, don't laugh
+Probando el setup nuevo=Testing the new setup
+Hoy se rompe el record=Breaking the record today
+Charlando con el chat=Chatting with chat
+Camino a ser socio de TUICH=Road to TUICH partner
+Noche tranquila en Vice City=Quiet night in Vice City
+Informacion del sistema=System information
+Configuracion=Settings
+Mi PC=This PC
+Aplicaciones=Apps
+Streamer=Streamer
+Apagar=Shut down
+Sin sonido=Muted
+Falta el complemento en-vivo-web.asi=The en-vivo-web.asi plugin is missing
+Cierra el juego y vuelve a entrar para que se cargue=Close the game and start it again to load it
+Abriendo...=Opening...
+Reintentar=Retry
+Cargando... (lag)=Buffering... (lag)
+CHAT DEL DIRECTO=STREAM CHAT
+El chat aparece cuando estes en vivo=Chat shows up when you're live
+Explorar=Browse
+Mi canal=My channel
+Terminar=End stream
+Cambiar titulo=Change title
+Jugar en directo=Play on stream
+Saludar=Say hi
+Primero empieza el directo=Start the stream first
+Saludaste al chat=You said hi to chat
+Acabas de saludar, espera un poco=You just said hi, wait a bit
+Sorteo $200=$200 giveaway
+Espera un poco para otro sorteo=Wait a bit for another giveaway
+No te alcanza=You can't afford it
+Poner anuncio=Run an ad
+Aun no puedes poner otro anuncio=You can't run another ad yet
+Necesitas al menos 5 espectadores=You need at least 5 viewers
+Canales en vivo=Live channels
+Desconectado=Offline
+Ese canal no esta en vivo ahora=That channel isn't live right now
+El canal se desconecto=The channel went offline
+Conectando al directo...=Connecting to the stream...
+Dejar de seguir=Unfollow
+Seguir=Follow
+Donar $50=Donate $50
+Colaborar=Collab
+Siguelo o donale antes de pedirselo=Follow or donate before asking
+Espera un poco para otra colaboracion=Wait a bit for another collab
+Siguiente canal=Next channel
+Webcam integrada=Built-in webcam
+Acercar=Zoom in
+Alejar=Zoom out
+Una camara mejor acerca mas=A better camera zooms further
+Izquierda=Left
+Derecha=Right
+Subir=Up
+Bajar=Down
+Centrar=Center
+Ir a tu directo=Go to your stream
+Transmitir con esta camara=Stream with this camera
+Tus juegos=Your games
+Todo llega a tu puerta=Everything to your door
+Ya es tuyo=You own it
+Entrega de Sahara incluida=Sahara delivery included
+Compra antes el nivel anterior=Buy the previous level first
+Comprado=Owned
+En camino=On the way
+Instalado=Installed
+El tuyo es mejor=Yours is better
+Mejorar=Upgrade
+PC limpia: menos lag=PC clean: less lag
+La PC tiene polvo: levantate y limpia la torre=The PC is dusty: get up and clean the tower
+Mesa ordenada: mejor imagen=Desk tidy: better picture
+La mesa esta desordenada: puedes ordenarla=The desk is messy: you can tidy it
+Idioma=Language
+Espanol=Spanish
+English=English
+Cambiar=Change
+Fondo de pantalla=Wallpaper
+Volumen=Volume
+En silencio=Muted
+Los del monitor=Monitor speakers
+Activar=Unmute
+Silenciar=Mute
+Navegador=Browser
+Listo=Ready
+Falta el complemento=Plugin missing
+Cerrar todo=Close all
+Apagar la PC=Shut down the PC
+Te levantas de la silla=You stand up from the chair
+Bienvenido=Welcome
+X / Enter elegir     O / Borrar volver=X / Enter select     O / Backspace back
+Izq/Der girar    Arr/Aba distancia    L1 o Shift + Arr/Aba altura    X o Enter poner    O o Borrar cancelar=Left/Right rotate    Up/Down distance    L1 or Shift + Up/Down height    X or Enter place    O or Backspace cancel
+R1 o Tab otra pieza    Cruceta o flechas mover    Cuadrado o Shift: girar y altura    Triangulo o Supr: original    X o Enter guardar=R1 or Tab next piece    D-pad or arrows move    Square or Shift: rotate and height    Triangle or Del: reset    X or Enter save
+Rendimiento=Performance
+]], "[^\n]+") do
+    local a, b = linea:match("^(.-)=(.*)$")
+    if a then INGLES[a] = b end
+end
+-- Trozos de frases que llevan numeros o nombres. El orden importa.
+local TROZOS = {
+    { "RETO CUMPLIDO", "DARE COMPLETED" },
+    { "RETO: ", "DARE: " },
+    { "Directo terminado: ", "Stream ended: " },
+    { "Desconectado", "Offline" },
+    { "Pedir  ", "Order  " },
+    { " dono ", " donated " },
+    { " viendo", " watching" },
+    { " seguidores", " followers" },
+    { " ganados", " earned" },
+    { "Seguidores ", "Followers " },
+    { "Directos ", "Streams " },
+    { "Record ", "Best " },
+    { "record ", "best " },
+    { "Retos ", "Dares " },
+    { "Ganado ", "Earned " },
+    { "Calidad del setup", "Setup quality" },
+    { "Calidad ", "Quality " },
+    { "quedan ", "time left " },
+    { "Siguiente: ", "Next: " },
+    { "Gano ", "Winner: " },
+    { ", pero se fue gente", ", but some viewers left" },
+    { "Anuncio: +", "Ad: +" },
+    { "Colaboracion con ", "Collab with " },
+    { "Puntos ", "Score " },
+    { "Nivel ", "Level " },
+    { "Vidas ", "Lives " },
+    { "Ola ", "Wave " },
+    { "(sigues)", "(following)" },
+    { "COLOCAR SETUP: camina y mira donde lo quieres", "PLACE SETUP: walk and look where you want it" },
+    { "MOVIENDO: ", "MOVING: " },
+    { "G / Cuadrado", "G / Square" },
+    { "EN VIVO  ", "LIVE  " },
+    { "Junto al setup: pulsa ", "Next to the setup: press " },
+    { "Acercate a la caja. ", "Get closer to the box. " },
+    { "Pulsa ", "Press " },
+    { " o Cuadrado", " or Square" },
+    { " o cuadrado", " or square" },
+    { " para abrir", " to open" },
+    { "Llega en ", "Arrives in " },
+    { "Pedido a Sahara: ", "Ordered from Sahara: " },
+    { "Te faltan ", "You are short by " },
+    { " mejoras instaladas", " upgrades installed" },
+}
+local traducidas, cuantas = {}, 0
+
+local function reemplazar(t, a, b)
+    local i, f = t:find(a, 1, true)
+    if not i then return t end
+    return t:sub(1, i - 1) .. b .. t:sub(f + 1)
+end
+
+local function pieza_en_ingles(p)
+    local r = INGLES[p]
+    if r then return r end
+    local a, b = p:match("^(.-): (.+)$")
+    if a and INGLES[a] then return INGLES[a] .. ": " .. (INGLES[b] or b) end
+    for _, k in ipairs(TROZOS) do p = reemplazar(p, k[1], k[2]) end
+    a, b = p:match("^(.-): (.+)$")
+    if a and INGLES[b] then p = a .. ": " .. INGLES[b] end
+    return p
+end
+
+local function T(t)
+    if G.idioma == 2 or type(t) ~= "string" or t == "" then return t end
+    local r = traducidas[t]
+    if r then return r end
+    r = INGLES[t]
+    if not r then
+        -- Cada parte separada por espacios grandes se traduce sola.
+        r = ""
+        local desde = 1
+        while true do
+            local i, f = t:find("   +", desde)
+            r = r .. pieza_en_ingles(t:sub(desde, (i or 0) - 1))
+            if not i then break end
+            r = r .. t:sub(i, f)
+            desde = f + 1
+        end
+    end
+    if cuantas > 800 then traducidas, cuantas = {}, 0 end
+    traducidas[t], cuantas = r, cuantas + 1
+    return r
+end
+
 -- 10. PANTALLA ---------------------------------------------------------------
 -- Aqui solo se dibuja: las funciones del juego no se pueden usar en esta parte.
 local COLORES = { { 1, 0.45, 0.65 }, { 0.4, 0.85, 1 }, { 1, 0.8, 0.35 }, { 0.55, 1, 0.6 }, { 0.8, 0.6, 1 }, { 1, 0.6, 0.4 } }
@@ -2361,11 +3481,13 @@ local function caja(x, y, w, h, r, g, b, a, redondo)
     vise.ui.draw_rect(x * E, y * E, w * E, h * E, r, g, b, a, (redondo or 8) * E)
 end
 local function letras(x, y, t, tam, r, g, b, a, grosor, lado)
+    t = T(t)
     if vise.ui.draw_text_px(x * E, y * E, t, tam * E, r, g, b, a or 1, grosor or 0, lado or 0) == false then
         vise.ui.draw_text(x * E, y * E, t, r, g, b, a or 1)
     end
 end
 local function ancho_letras(t, tam, grosor)
+    t = T(t)
     local w = vise.ui.measure_text_px(t, tam * E, grosor or 0)
     if not w or w <= 0 then return #t * tam * 0.55 end
     return w / E
@@ -2472,38 +3594,183 @@ local function dibujar_entrega(ancho)
     end
 end
 
+local PINTAR = {} -- como se ve cada juego del JoySystem
+
+function PINTAR.persona(x, y, s, r, g, b, mira, puno)
+    caja(x - 13 * s, y - 34 * s, 10 * s, 34 * s, 0.16, 0.17, 0.22, 1, 3)
+    caja(x + 3 * s, y - 34 * s, 10 * s, 34 * s, 0.16, 0.17, 0.22, 1, 3)
+    caja(x - 16 * s, y - 78 * s, 32 * s, 46 * s, r, g, b, 1, 6)
+    caja(x - 11 * s, y - 104 * s, 22 * s, 24 * s, r * 0.5 + 0.35, g * 0.5 + 0.28, b * 0.5 + 0.2, 1, 9)
+    caja(mira > 0 and x or x - (puno and 46 or 22) * s, y - 70 * s, (puno and 46 or 22) * s, 10 * s, r * 0.8, g * 0.8, b * 0.8, 1, 4)
+end
+
+function PINTAR.st(z)
+    vise.ui.draw_rect_gradient(z.x * E, z.y * E, z.w * E, z.h * 0.36 * E, 0.05, 0.07, 0.14, 1, 0.2, 0.13, 0.2, 1, 1)
+    for i = 0, 8 do -- edificios
+        local w = z.w / 9
+        local h = z.h * (0.14 + (i * 37 % 11) * 0.014)
+        caja(z.x + i * w, z.y + z.h * 0.36 - h, w - 6, h, 0.07, 0.08, 0.11, 1, 0)
+        for k = 0, 2 do caja(z.x + i * w + 18 + k * 40, z.y + z.h * 0.36 - h + 22, 14, 18, 0.75, 0.62, 0.3, (i + k) % 3 == 0 and 0.8 or 0.12, 0) end
+    end
+    caja(z.x, z.y + z.h * 0.32, z.w, z.h * 0.68, 0.17, 0.175, 0.19, 1, 0)
+    caja(z.x, z.y + z.h * 0.32, z.w, 10, 0.3, 0.3, 0.32, 1, 0)
+    for i = 0, 6 do caja(z.x + z.w * (0.03 + i * 0.145), z.y + z.h * 0.66, z.w * 0.07, 6, 0.55, 0.5, 0.25, 0.5, 0) end
+    local orden = { { x = J.x, y = J.y, yo = true } }
+    for _, m in ipairs(J.malos) do table.insert(orden, m) end
+    table.sort(orden, function(a, b) return a.y < b.y end)
+    for _, m in ipairs(orden) do
+        local s = 0.9 + m.y * 0.75
+        local x, y = z.x + m.x * z.w, z.y + m.y * z.h
+        if m.x < 0.03 or m.x > 0.97 then x = nil end -- todavia fuera de la calle
+        if not x then -- nada
+        elseif m.yo then
+            caja(x - 24 * s, y - 5, 48 * s, 9, 0, 0, 0, 0.35, 5)
+            local dolor = J.dolor and A.reloj - J.dolor < 0.15
+            if J.giro > 2.2 then caja(x - 70 * s, y - 60 * s, 140 * s, 12 * s, 1, 1, 1, 0.45, 6) end
+            PINTAR.persona(x, y, s, dolor and 1 or 0.75, dolor and 0.5 or 0.2, 0.18, J.mira, J.golpe > 0.14)
+        else
+            caja(x - 24 * s, y - 5, 48 * s, 9, 0, 0, 0, 0.35, 5)
+            local g = m.golpeado and m.golpeado > 0
+            PINTAR.persona(x, y, s, g and 1 or 0.35, g and 1 or 0.5, g and 1 or 0.28, J.x > m.x and 1 or -1, true)
+        end
+    end
+    caja(z.x + 24, z.y + 24, 304, 20, 0, 0, 0, 0.6, 3)
+    caja(z.x + 26, z.y + 26, math.max(1, 3 * J.vida), 16, 0.8, 0.2, 0.16, 1, 2)
+    letras(z.x + 24, z.y + 52, "Ola " .. J.ola, 16, 1, 1, 1, 1, 1)
+end
+
+function PINTAR.tj(z)
+    caja(z.x, z.y, z.w, z.h, 0.03, 0.05, 0.08, 1, 0)
+    for i = 1, 15 do caja(z.x + z.w * i / 16, z.y, 1, z.h, 0.1, 0.3, 0.38, 0.35, 0) end
+    for i = 1, 8 do caja(z.x, z.y + z.h * i / 9, z.w, 1, 0.1, 0.3, 0.38, 0.35, 0) end
+    for i = 1, #J.pasado, 4 do local p = J.pasado[i]; caja(z.x + p[1] * z.w - 5, z.y + p[2] * z.h - 5, 10, 10, 0.2, 0.8, 1, 0.12 + i * 0.008, 5) end
+    for _, b in ipairs(J.balas) do caja(z.x + b[1] * z.w - 5, z.y + b[2] * z.h - 5, 10, 10, 1, 0.92, 0.5, 1, 5) end
+    for _, m in ipairs(J.malos) do
+        local x, y = z.x + m.x * z.w, z.y + m.y * z.h
+        local f = m.lento > 0
+        caja(x - 17, y - 17, 34, 34, f and 0.3 or 0.85, f and 0.5 or 0.2, f and 0.9 or 0.3, 1, 7)
+        caja(x - 8, y - 6, 16, 6, 0.05, 0.05, 0.08, 1, 2)
+    end
+    local x, y = z.x + J.x * z.w, z.y + J.y * z.h
+    local dolor = J.dolor and A.reloj - J.dolor < 0.2
+    for i = 2, 5 do caja(x + J.ax * i * 8 - 4, y + J.ay * i * 8 - 4, 8, 8, 0.8, 0.85, 0.9, 1, 3) end
+    caja(x - 18, y - 18, 36, 36, dolor and 1 or 0.15, dolor and 0.4 or 0.75, dolor and 0.4 or 0.9, 1, 18)
+    if J.destello and A.reloj - J.destello < 0.4 then caja(z.x, z.y, z.w, z.h, 0.4, 0.8, 1, 0.5 - (A.reloj - J.destello) * 1.2, 0) end
+    for i = 1, J.vida do caja(z.x + 24 + (i - 1) * 30, z.y + 24, 22, 22, 0.85, 0.25, 0.3, 1, 6) end
+    caja(z.x + 24, z.y + 60, 180, 8, 0.15, 0.2, 0.25, 1, 4)
+    caja(z.x + 24, z.y + 60, math.max(1, 180 * J.energia), 8, 0.3, 0.8, 1, 1, 4)
+    letras(z.x + 24, z.y + 74, J.energia >= 1 and "Rebobinar listo" or "Rebobinar", 13, 0.7, 0.85, 0.95)
+end
+
+function PINTAR.bf(z)
+    vise.ui.draw_rect_gradient(z.x * E, z.y * E, z.w * E, z.h * 0.55 * E, 0.93, 0.62, 0.36, 1, 0.98, 0.83, 0.6, 1, 1)
+    caja(z.x + z.w * 0.68, z.y + z.h * 0.14, 90, 90, 1, 0.94, 0.75, 1, 45)
+    for i = 0, 13 do -- arboles lejanos
+        local h = 90 + (i * 53 % 70)
+        caja(z.x + z.w * i / 14, z.y + z.h * 0.5 - h, z.w / 14 + 6, h + 10, 0.36, 0.4, 0.24, 1, 26)
+    end
+    caja(z.x, z.y + z.h * 0.5, z.w, z.h * 0.5, 0.42, 0.42, 0.2, 1, 0)
+    for f = 1, 3 do
+        caja(z.x, z.y + z.h * (0.42 + f * 0.13), z.w, z.h * 0.14, 0.40 - f * 0.05, 0.42 - f * 0.045, 0.19 - f * 0.02, 1, 0)
+        for _, m in ipairs(J.malos) do
+            if math.abs(m.y - (0.42 + f * 0.13)) < 0.01 then
+                local x, s = z.x + m.x * z.w, m.t * 1.5
+                local y, d = z.y + m.y * z.h + 14 * s, m.v > 0 and 1 or -1
+                if x > z.x + 60 and x < z.x + z.w - 60 then
+                    if m.tipo == "flamenco" then
+                        caja(x - 3 * s, y - 50 * s, 3 * s, 50 * s, 0.8, 0.45, 0.4, 1, 0)
+                        caja(x - 20 * s, y - 74 * s, 40 * s, 26 * s, 1, 0.45, 0.6, 1, 12)
+                        caja(x + d * 16 * s - 4 * s, y - 108 * s, 8 * s, 44 * s, 1, 0.45, 0.6, 1, 4)
+                    else
+                        local o = m.tipo == "dorado"
+                        local r, g, b = o and 0.95 or 0.45, o and 0.75 or 0.3, o and 0.25 or 0.18
+                        for k = 0, 3 do caja(x + (-30 + k * 18) * s, y - 34 * s, 6 * s, 34 * s, r * 0.8, g * 0.8, b * 0.8, 1, 2) end
+                        caja(x - 36 * s, y - 62 * s, 72 * s, 32 * s, r, g, b, 1, 12)
+                        caja(x + d * 34 * s - 9 * s, y - 92 * s, 18 * s, 42 * s, r, g, b, 1, 7)
+                        caja(x + d * 34 * s - 14 * s, y - 112 * s, 4 * s, 24 * s, 0.75, 0.65, 0.5, 1, 1)
+                        caja(x + d * 34 * s + 10 * s, y - 112 * s, 4 * s, 24 * s, 0.75, 0.65, 0.5, 1, 1)
+                    end
+                end
+            end
+        end
+    end
+    if J.fogonazo and A.reloj - J.fogonazo < 0.06 then caja(z.x, z.y, z.w, z.h, 1, 1, 0.9, 0.25, 0) end
+    local x, y = OS.cx, OS.cy
+    vise.ui.draw_rect_outline((x - 26) * E, (y - 26) * E, 52 * E, 52 * E, 0.9, 0.1, 0.1, 0.95, 26 * E, 3 * E)
+    caja(x - 38, y - 1, 28, 3, 0.9, 0.1, 0.1, 1, 0); caja(x + 10, y - 1, 28, 3, 0.9, 0.1, 0.1, 1, 0)
+    caja(x - 1, y - 38, 3, 28, 0.9, 0.1, 0.1, 1, 0); caja(x - 1, y + 10, 3, 28, 0.9, 0.1, 0.1, 1, 0)
+    letras(z.x + z.w / 2, z.y + 18, tostring(math.ceil(J.tiempo)), 34, 1, 1, 1, 1, 2, 1)
+    for i = 1, 6 do caja(z.x + 24 + (i - 1) * 20, z.y + 24, 12, 34, 0.85, i <= J.balas and 0.2 or 0.25, 0.15, i <= J.balas and 1 or 0.2, 3) end
+    if J.recarga > 0 then letras(z.x + 24, z.y + 64, "Recargando...", 15, 1, 1, 1, 1, 1) end
+end
+
+function PINTAR.tl(z)
+    local f = J.luz and 0.86 or 0.05
+    local n = J.luz and 0.08 or 0.92
+    caja(z.x, z.y, z.w, z.h, f, f, f, 1, 0)
+    caja(z.x + z.w * 0.42, z.y + z.h * 0.1, 220, 220, J.luz and 1 or 0.12, J.luz and 1 or 0.12, J.luz and 1 or 0.13, 1, 110)
+    for i = 0, 7 do
+        local h = 180 + (i * 71 % 190)
+        caja(z.x + z.w * i / 8 + 12, z.y + z.h - h, z.w / 8 - 26, h, f * 0.9 + 0.02, f * 0.9 + 0.02, f * 0.9 + 0.02, 1, 0)
+    end
+    local l = NIVELES[J.nivel]
+    for _, p in ipairs(l) do
+        local firme = p[4] == 0 or (p[4] == 1) == J.luz
+        local x, y, w = z.x + p[1] * z.w, z.y + p[2] * z.h, p[3] * z.w
+        if firme then caja(x, y, w, 20, n, n, n, 1, 2)
+        else vise.ui.draw_rect_outline(x * E, y * E, w * E, 20 * E, n, n, n, 0.35, 2 * E, 2 * E) end
+    end
+    local px, py = z.x + l.puerta[1] * z.w, z.y + l.puerta[2] * z.h
+    caja(px - 22, py - 76, 44, 76, n, n, n, 1, 3)
+    caja(px - 15, py - 69, 30, 69, 0.95, 0.75, 0.2, 1, 2)
+    local x, y = z.x + J.x * z.w, z.y + J.y * z.h
+    if y < z.y + z.h then -- detective con sombrero
+        caja(x - 12, y - 46, 24, 46, n, n, n, 1, 5)
+        caja(x - 9, y - 66, 18, 20, n, n, n, 1, 7)
+        caja(x - 18, y - 66, 36, 5, n, n, n, 1, 2)
+        caja(x - 11, y - 78, 22, 13, n, n, n, 1, 3)
+        caja(x - 12, y - 40, 24, 5, 0.8, 0.12, 0.12, 1, 0)
+    end
+    letras(z.x + 24, z.y + 20, J.luz and "LUZ" or "SOMBRA", 20, n, n, n, 1, 2)
+    letras(z.x + 24, z.y + 48, "Nivel " .. J.nivel .. "/" .. #NIVELES .. "     Vidas " .. J.vida, 15, n, n, n, 1, 0)
+end
+
 local function dibujar_juego()
     local z = J.zona
-    if not z then return end
-    if vise.ui.draw_rect_gradient(z.x * E, z.y * E, z.w * E, z.h * E, 1, 0.55, 0.45, 1, 0.4, 0.2, 0.55, 1, 1) == false then caja(z.x, z.y, z.w, z.h, 0.7, 0.35, 0.5, 1, 0) end
-    local suelo = z.y + z.h * 0.82
-    caja(z.x, suelo, z.w, z.h * 0.18, 0.93, 0.8, 0.55, 1, 0)
-    caja(z.x + z.w * 0.72, z.y + z.h * 0.12, 110, 110, 1, 0.85, 0.5, 1, 55)
-    local fx, fy = z.x + z.w * 0.15, suelo - J.y * z.h
-    caja(fx - 26, fy - 74, 54, 34, 1, 0.42, 0.62, 1, 17) -- flamenco
-    caja(fx + 18, fy - 112, 10, 56, 1, 0.42, 0.62, 1, 5)
-    caja(fx + 14, fy - 122, 26, 20, 1, 0.5, 0.68, 1, 9)
-    caja(fx + 36, fy - 114, 14, 8, 0.15, 0.1, 0.12, 1, 3)
-    caja(fx - 6, fy - 42, 5, 42, 0.95, 0.5, 0.4, 1, 2)
-    caja(fx + 8, fy - 42, 5, 42, 0.95, 0.5, 0.4, 1, 2)
-    for _, o in ipairs(J.x) do
-        local h = o.h * z.h
-        if o.x > 0.02 and o.x < 0.97 then caja(z.x + o.x * z.w - 20, suelo - h, 40, h, 0.2, 0.65, 0.75, 1, 6) end
-    end
-    letras(z.x + 24, z.y + 18, "Puntos " .. J.puntos, 26, 1, 1, 1, 1, 2)
-    if not J.activo then
-        letras(z.x + z.w / 2, z.y + z.h * 0.36, J.perdio and "Chocaste. Otra vez?" or "Pulsa para empezar", 34, 1, 1, 1, 1, 2, 1)
+    if not z or not J.actual then return end
+    local corta = vise.ui.push_clip_rect(z.x * E, z.y * E, z.w * E, z.h * E)
+    PINTAR[J.actual.id](z)
+    if corta ~= false then vise.ui.pop_clip_rect() end
+    local n = J.actual.id == "tl" and J.luz and 0.05 or 1
+    letras(z.x + z.w - 24, z.y + 20, tostring(J.puntos), 30, n, n, n, 1, 2, 2)
+    if J.fin then
+        caja(z.x, z.y, z.w, z.h, 0, 0, 0, 0.65, 0)
+        letras(z.x + z.w / 2, z.y + z.h * 0.34, J.gano and "Lo lograste" or "Fin del juego", 44, 1, 1, 1, 1, 2, 1)
+        letras(z.x + z.w / 2, z.y + z.h * 0.45, "Puntos " .. J.puntos, 24, 1, 1, 1, 1, 0, 1)
+        if J.nuevo_record then letras(z.x + z.w / 2, z.y + z.h * 0.51, "Nuevo record", 18, 1, 0.82, 0.35, 1, 1, 1) end
+        letras(z.x + z.w / 2, z.y + z.h * 0.6, "Enter o X para jugar otra vez, Borrar o Circulo para salir", 16, 0.85, 0.85, 0.88, 1, 0, 1)
     end
 end
 
 local function dibujar_os()
     local W = OS.W
     local edad = A.reloj - (OS.nace or 0)
-    if edad < 1.6 then -- arranque
-        caja(0, 0, W, 1080, 0.02, 0.02, 0.04, limitar(edad * 4, 0, 1), 0)
-        letras(W / 2, 460, "ViceOS", 64, 1, 0.45, 0.65, limitar(edad * 2, 0, 1), 2, 1)
-        caja(W / 2 - 160, 570, 320, 8, 0.2, 0.2, 0.25, 1, 4)
-        caja(W / 2 - 160, 570, math.max(8, 320 * limitar(edad / 1.5, 0, 1)), 8, 1, 0.45, 0.65, 1, 4)
+    if edad < 2.6 then -- arranque y bienvenida
+        if edad < 1.6 then
+            caja(0, 0, W, 1080, 0, 0, 0, limitar(edad * 5, 0, 1), 0)
+            vise.ui.draw_image("en_vivo_img/ic_inicio.png", (W / 2 - 60) * E, 390 * E, 120 * E, 120 * E, 1, 1, 1, limitar(edad * 3 - 0.3, 0, 1))
+            for i = 0, 4 do -- puntos que giran
+                local g = edad * 5.5 - i * 0.42
+                if edad > 0.35 then caja(W / 2 + math.sin(g) * 24 - 3, 690 - math.cos(g) * 24 - 3, 6, 6, 1, 1, 1, 0.95 - i * 0.13, 3) end
+            end
+        else
+            vise.ui.draw_image("en_vivo_img/fondo" .. limitar(numero(G.fondo, 1), 1, 4) .. ".png", 0, 0, W * E, 1080 * E, 1, 1, 1, 1)
+            caja(0, 0, W, 1080, 0, 0, 0, 0.45, 0)
+            caja(W / 2 - 80, 360, 160, 160, 0.3, 0.45, 0.65, 1, 80)
+            letras(W / 2, 392, "S", 72, 1, 1, 1, 1, 1, 1)
+            letras(W / 2, 550, "Streamer", 30, 1, 1, 1, 1, 1, 1)
+            letras(W / 2, 604, "Bienvenido", 20, 1, 1, 1, 0.9, 0, 1)
+        end
         return
     end
     for _, d in ipairs(OS.lista) do
@@ -2512,25 +3779,24 @@ local function dibujar_os()
         elseif k == 2 then letras(d[2], d[3], d[4], d[5], d[6], d[7], d[8], d[9], d[10], d[11])
         elseif k == 3 then vise.ui.draw_image(d[2], d[3] * E, d[4] * E, d[5] * E, d[6] * E, 1, 1, 1, 1)
         elseif k == 4 then
-            if vise.ui.draw_rect_gradient(d[2], d[3], d[4] * E, d[5] * E, d[6], d[7], d[8], 1, d[9], d[10], d[11], 1, 1) == false then
+            if vise.ui.draw_rect_gradient(d[2] * E, d[3] * E, d[4] * E, d[5] * E, d[6], d[7], d[8], 1, d[9], d[10], d[11], 1, 1) == false then
                 caja(d[2], d[3], d[4], d[5], d[9], d[10], d[11], 1, 0)
             end
         elseif k == 5 then
             local col = COLORES[d[7]]
-            letras(d[2], d[3], d[4], 15, col[1], col[2], col[3], 1, 2)
-            letras(d[2], d[3] + 21, d[5], d[6], 1, 1, 1)
+            letras(d[2], d[3], d[4], 14, col[1], col[2], col[3], 1, 1)
+            letras(d[2], d[3] + 19, d[5], d[6], 0.93, 0.93, 0.95)
         end
     end
-    dibujar_juego()
+    if not OS.inicio then dibujar_juego() end
     if OS.app:sub(1, 4) == "web:" and OS.web_visible then return end
+    if J.actual and J.actual.id == "bf" and not J.fin and not OS.inicio then return end
     local b = OS.bajo_cursor()
-    if b and not (J.zona and b.accion == J.saltar) then vise.ui.draw_rect_outline(b.x * E, b.y * E, b.w * E, b.h * E, 1, 1, 1, 0.9, 8 * E, 3 * E) end
-    local x, y = OS.cx, OS.cy
-    for i = 0, 11 do -- flecha del raton
-        local l = 2 + i * 1.3
-        caja(x - 1, y + i * 2 - 1, l + 3, 4, 0, 0, 0, 0.9, 0)
+    if b and not (J.actual and J.zona) and b.w < W * 0.7 then
+        caja(b.x, b.y, b.w, b.h, 1, 1, 1, 0.07, 5)
+        vise.ui.draw_rect_outline(b.x * E, b.y * E, b.w * E, b.h * E, 1, 1, 1, 0.22, 5 * E, 1.5 * E)
     end
-    for i = 0, 10 do caja(x, y + i * 2, 1 + i * 1.3, 2, 1, 1, 1, 1, 0) end
+    vise.ui.draw_image("en_vivo_img/cursor.png", OS.cx * E, OS.cy * E, 22 * E, 32 * E, 1, 1, 1, 1)
 end
 
 local function dibujar_interaccion(ancho)

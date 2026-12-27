@@ -6,9 +6,8 @@
 
 > **Estado: versión temprana.**
 > - El mod se probó con un simulador, fuera del juego.
-> - El escritorio de la PC, la webcam y el navegador **todavía no se han comprobado dentro del juego**. Puede haber fallos ahí.
-> - Los textos dentro del juego están por ahora **solo en español**.
-> - Hay una actualización más grande en camino: interfaz en inglés, directos de NPC para ver y un escritorio de PC más realista. Nada de eso está en esta versión.
+> - El escritorio de la PC, sus juegos, los directos de NPC, la webcam y el navegador **todavía no se han comprobado dentro del juego**. Puede haber fallos ahí.
+> - Los textos dentro del juego salen en **inglés**. También están en **español**: menú > **Language**.
 
 ## Qué puedes hacer
 
@@ -17,7 +16,9 @@
 - **Mejorar la PC.** Procesador, tarjeta gráfica, RAM e internet. Una PC mejor da menos lag y más calidad al directo.
 - **Entregas.** Un repartidor trae tus pedidos. Abre la caja, mira qué llegó e instálalo con una animación.
 - **Directos.** Espectadores, seguidores, chat, donaciones y retos con tiempo. El chat reacciona a choques, policía, saltos, disparos y más. Transmite desde la mesa o por la ciudad.
-- **PC dentro del juego ("ViceOS").** App de directos, webcam con vistas y filtros, tienda, datos de la PC, ajustes y un minijuego.
+- **PC dentro del juego.** Un escritorio con barra de tareas, menú inicio, reloj (la hora de Vice City) y fondos. Aplicaciones: directos, webcam con vistas y filtros, tienda, información del sistema y configuración.
+- **Juegos del JoySystem en el monitor.** Versiones sencillas y jugables de Street Trash III, Time Jackers, Bang For Your Buck y Tenebrae Lux, con récords guardados. Puedes transmitir mientras juegas y tu personaje no se mueve de la silla. Son versiones propias hechas para este mod, **no** las del juego: esas solo se abren desde la consola o las máquinas recreativas del juego.
+- **Ver a streamers NPC.** Doce canales, cada uno con un personaje real del juego que habla con las voces del propio juego, con subtítulos y chat. Síguelos, saluda, dona o pide una colaboración para ganar seguidores.
 - **Navegador real.** Google, YouTube y Spotify se abren en una ventana real de Edge (o Chrome si no hay Edge) colocada sobre la pantalla de la PC.
 - **Objetos que se usan.** Mira una pieza para usarla: limpiar la PC, ordenar la mesa, cambiar el color de la luz, probar el micrófono o silenciar los altavoces.
 
@@ -52,7 +53,11 @@ Para desinstalarlo, borra esos archivos. El perfil del navegador está en `%LOCA
 | Menú y PC: volver | Borrar | Círculo |
 | Apagar la PC o salir del navegador | Inicio | Círculo |
 
-Primeros pasos: pulsa Inicio, elige **Comprar y colocar setup**, apunta donde lo quieres y pulsa Enter. Después acércate a la mesa y pulsa Re Pág.
+Primeros pasos: pulsa Inicio, elige **Buy and place setup** (Comprar y colocar setup), apunta donde lo quieres y pulsa Enter. Después acércate a la mesa y pulsa Re Pág.
+
+Cada juego del JoySystem muestra sus controles abajo en la pantalla.
+
+Para poner el español, abre el menú y elige **Language**, o usa la configuración de la PC.
 
 Algunos valores, como las teclas del menú y del directo, están en la tabla `AJUSTES`, al principio de `en_vivo.luau`.
 

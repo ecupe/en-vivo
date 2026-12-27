@@ -1,10 +1,13 @@
 # Changelog
 
-## In progress (not in this repository yet)
+## 2026-12-26 – Second version
 
-- English in-game UI, with Spanish as the second language
-- NPC streams to watch
-- More realistic PC desktop
+- English in-game text by default, Spanish as the second language
+- New PC desktop: taskbar, start menu, boot and welcome screens, wallpapers and app windows
+- JoySystem app with four playable games shown on the monitor (replaces the old minigame)
+- Twelve NPC streamers to watch, with voices, subtitles, chat, donations and collabs
+- Sitting down now tries several methods, and the PC turns on even if none works
+- Not verified inside the game yet
 
 ## 2026-12-26 – First public version
 
