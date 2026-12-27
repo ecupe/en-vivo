@@ -1,8 +1,10 @@
+<p align="center"><img src="scripts/en_vivo_img/marca.png" width="110" alt="EN VIVO logo"></p>
+
 # EN VIVO
 
 **Build a streaming setup, upgrade your PC and go live. A single-player streamer life mod.**
 
-[Leer en español](README.es.md) · [Install](#install) · [Controls](#controls) · [Changelog](CHANGELOG.md) · [Licence](LICENSE)
+[Leer en español](README.es.md) · [Download](../../releases/latest) · [Install](#install) · [Controls](#controls) · [Changelog](CHANGELOG.md) · [Licence](LICENSE)
 
 | Desktop | 3D games |
 |---|---|
@@ -10,9 +12,13 @@
 | **Parts shop** | **NPC streamers** |
 | ![Parts shop](docs/shop.png) | ![NPC streamers](docs/channels.png) |
 
+**Mod menu**
+
+![Mod menu](docs/menu.png)
+
 *Previews drawn by the mod's simulator, not captured in the game.*
 
-> **Early version.** Tested in a simulator only. The PC desktop, web games, NPC streams, webcam and browser have **not been verified inside the game yet**, so expect bugs. Reports are welcome in [Issues](../../issues).
+> **Early version.** Tested in a simulator only. The PC desktop, web games, NPC streams and encounters, webcam and browser have **not been verified inside the game yet**, so expect bugs. Reports are welcome in [Issues](../../issues).
 
 ## What you can do
 
@@ -32,6 +38,11 @@
 - Twelve NPC channels with the game's own characters and voices. Follow, donate or ask for a collab.
 - Seven 3D web games. Your webcam and chat stay beside the game while you are live.
 
+**Meet other streamers**
+- Five stream from the street, three while driving and four from their room. Street and car channels load the real place on the map.
+- Street and car streamers can also show up near you, with a LIVE tag over their head. Say hi to appear on their stream and gain followers.
+- Mark a streamer's area on the map from their channel, or turn encounters off in the menu.
+
 > Purchases, donations and rewards change your character's story-mode cash. **Back up your save first.**
 
 ## Requirements
@@ -44,7 +55,7 @@
 
 ## Install
 
-1. Download this repository (**Code > Download ZIP**) and unzip it.
+1. Download the ZIP from the [latest release](../../releases/latest) and unzip it.
 2. Close the game.
 3. Copy everything inside `scripts/` to `bin/scripts/` in your larp-more-better folder. Keep `en_vivo_img` next to `en_vivo.luau`.
 4. Copy `plugin/en-vivo-web.asi` to `bin/plugins/`.
@@ -56,7 +67,7 @@ The plugin is only needed for the browser, the web games and using the mouse on 
 
 ## First stream
 
-1. Press **Home** and choose **Buy and place setup**.
+1. Press **Home** to open the menu. **How to play** has a short guide. Choose **Buy and place setup**.
 2. Aim where you want the desk and press **Enter**.
 3. Stand near the desk and press **Page Up** to go live.
 4. Look at the PC and press **G** to turn it on.
@@ -108,7 +119,7 @@ You need Visual Studio with the C++ desktop tools. Open an **x64 Native Tools Co
 plugin\build.cmd
 ```
 
-`plugin/vise/vise.h` is the unmodified VISE v1.0.1 SDK header by letilav0, used under the MIT licence in [`plugin/vise/LICENSE`](plugin/vise/LICENSE). That licence covers only that header.
+`plugin/vise/vise.h` is the unmodified VISE v1.0.1 SDK header by letilav0, used under the MIT licence in [`plugin/vise/LICENSE`](plugin/vise/LICENSE). That licence covers only that header. The street locations come from the example scripts in the same project.
 
 ## What is not included
 

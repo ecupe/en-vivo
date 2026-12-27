@@ -235,7 +235,7 @@ end
 local function cargar()
     local ok, d = pcall(vise.storage.get, "progreso")
     if ok and type(d) == "table" then
-        for _, k in ipairs({ "seguidores", "ganado", "directos", "record", "retos", "fondo", "titulo" }) do G[k] = numero(d[k], 0) end
+        for _, k in ipairs({ "seguidores", "ganado", "directos", "record", "retos", "fondo", "titulo", "sin_calle" }) do G[k] = numero(d[k], 0) end
         G.idioma = numero(d.idioma, G.idioma)
         if type(d.niveles) == "table" then G.niveles = d.niveles end
         if type(d.modelos) == "table" then G.modelos = d.modelos end
@@ -926,7 +926,8 @@ local function crear_temporal(nombre, modelo, x, y, z, rumbo, persona)
         return
     end
     local pedido
-    if persona then pedido = N("VISE::_CREATE_PED_TRACKED", "u64,v3,f32->u32", hash, x, y, z, rumbo)
+    if persona == "auto" then pedido = N("VISE::_CREATE_VEHICLE_TRACKED", "u64,v3,f32->u32", hash, x, y, z, rumbo)
+    elseif persona then pedido = N("VISE::_CREATE_PED_TRACKED", "u64,v3,f32->u32", hash, x, y, z, rumbo)
     else pedido = N("VISE::_CREATE_OBJECT_TRACKED", "u64,v3,b->u32", hash, x, y, z, false) end
     if type(pedido) ~= "number" or pedido == 0 then temporales[nombre] = { fallo = true }; return end
     temporales[nombre] = { pedido = pedido, hasta = A.reloj + 12, persona = persona, modelo = modelo }
@@ -958,7 +959,9 @@ local function atender_temporales()
                 soltar_pedido(t.pedido)
                 t.pedido, t.h = nil, h
                 N("ENTITY::SET_ENTITY_AS_MISSION_ENTITY", "h,b,b->", h, true, true)
-                if t.persona then
+                if t.persona == "auto" then
+                    N("VEHICLE::SET_VEHICLE_ON_GROUND_PROPERLY", "h,b,i32,b->b", h, true, 0, true)
+                elseif t.persona then
                     N("PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS", "h,b->", h, true)
                 else
                     N("ENTITY::FREEZE_ENTITY_POSITION", "h,b->", h, true)
@@ -1376,25 +1379,33 @@ local function fila_mejora(items, c, nivel, comprar)
         accion = function() comprar(c) end })
 end
 
+-- Paginas de ayuda: cada fila explica una cosa.
+local AYUDA = {
+    { "1. Coloca tu setup", "Compralo aqui y ponlo en una casa. Mira al suelo para apuntar", "mover" },
+    { "2. Empieza un directo", "Acercate a la mesa y elige Empezar directo, o pulsa Re Pag", "directo" },
+    { "3. Haz cosas emocionantes", "El chat reacciona a choques, policia y saltos. Los retos pagan", "mapa" },
+    { "4. Gana dinero y mejora", "Pide piezas mejores: llegan en caja y tu las instalas", "chip" },
+    { "5. Usa la PC", "Mira la PC y pulsa G o Cuadrado: juegos, internet y TUICH", "pc" },
+    { "6. Conoce a otros streamers", "Andan por la calle y en auto. Acercate y saluda", "silla" },
+}
+
 local function armar_menu()
     local it = {}
     if menu.pagina == "principal" then
-        table.insert(it, { texto = en_vivo and "Terminar directo" or "Empezar directo", nota = "Cerca del setup te sientas solo",
+        table.insert(it, { grupo = "DIRECTO", icono = en_vivo and "parar" or "directo", texto = en_vivo and "Terminar directo" or "Empezar directo",
+            nota = en_vivo and "Cierra el directo y guarda lo que ganaste" or "Cerca del setup te sientas solo. Tambien sirve en la calle",
             accion = function() menu.abierto = false; if en_vivo then terminar_directo() else empezar_directo() end end })
         if G.lugar and distancia_setup() < AJUSTES.distancia_uso then
-            table.insert(it, { texto = "Usar la PC", derecha = ">", nota = "Internet, TUICH, camara, tienda y mas", accion = function() OS.encender() end })
-            table.insert(it, { texto = (A.sentado or asiento) and "Levantarme" or "Sentarme", nota = "Sentarte sin encender la PC",
+            table.insert(it, { icono = "pc", texto = "Usar la PC", nota = "Internet, TUICH, juegos, camara y tienda", accion = function() OS.encender() end })
+            table.insert(it, { icono = "silla", texto = (A.sentado or asiento) and "Levantarme" or "Sentarme", nota = "Sentarte sin encender la PC",
                 accion = function() menu.abierto = false; if A.sentado or asiento then levantarse() else sentarse() end end })
         end
-        table.insert(it, { texto = G.lugar and "Mover todo el setup" or "Comprar y colocar setup",
+        table.insert(it, { grupo = "TU SETUP", icono = "mover", texto = G.lugar and "Mover todo el setup" or "Comprar y colocar setup",
             derecha = (not G.lugar and not G.pagado) and dinero_texto(AJUSTES.precio_setup) or "",
-            nota = "Ponlo donde quieras, en cualquier casa", accion = empezar_colocar })
+            nota = G.lugar and "Llevalo a otro lugar o a otra casa" or "Mesa, silla, monitor y PC. Ponlo en cualquier casa", accion = empezar_colocar })
         if G.lugar then
-            table.insert(it, { texto = "Mejorar equipo", derecha = ">", nota = "Mesa, silla, monitores, camara, microfono, luces",
-                accion = function() ir_a("equipo") end })
-            table.insert(it, { texto = "Mejorar la PC", derecha = ">", nota = "Menos lag y mejor imagen", accion = function() ir_a("pc") end })
-            table.insert(it, { texto = "Mover pieza por pieza", nota = "Ajusta cada objeto y tu asiento", accion = empezar_ajustar })
-            table.insert(it, { texto = "Guardar el setup", nota = "Lo quita de aqui. Conservas las mejoras",
+            table.insert(it, { icono = "pieza", texto = "Mover pieza por pieza", nota = "Acomoda cada objeto y tu asiento", accion = empezar_ajustar })
+            table.insert(it, { icono = "guardar", texto = "Guardar el setup", nota = "Lo quita de aqui. Conservas las mejoras",
                 accion = function()
                     menu.abierto = false
                     levantarse()
@@ -1403,9 +1414,18 @@ local function armar_menu()
                     guardar()
                     avisar("Setup guardado: colocalo gratis cuando quieras")
                 end })
+            table.insert(it, { grupo = "MEJORAS", icono = "equipo", texto = "Mejorar equipo", derecha = ">", nota = "Mesa, silla, monitores, camara, microfono, luces",
+                accion = function() ir_a("equipo") end })
+            table.insert(it, { icono = "chip", texto = "Mejorar la PC", derecha = ">", nota = "Procesador, grafica, RAM e internet: menos lag", accion = function() ir_a("pc") end })
         end
-        table.insert(it, { texto = "Idioma: " .. (G.idioma == 2 and "Espanol" or "English"), derecha = ">",
+        table.insert(it, { grupo = "OPCIONES", icono = "mapa", texto = "Streamers por el mapa", derecha = G.sin_calle == 1 and "NO" or "SI",
+            nota = "Te cruzas con otros streamers en la calle y en auto",
+            accion = function() G.sin_calle = G.sin_calle == 1 and 0 or 1; guardar() end })
+        table.insert(it, { icono = "ayuda", texto = "Como se juega", derecha = ">", nota = "Guia rapida en 6 pasos", accion = function() ir_a("ayuda") end })
+        table.insert(it, { icono = "idioma", texto = "Idioma: " .. (G.idioma == 2 and "Espanol" or "English"), derecha = "",
             nota = G.idioma == 2 and "Switch to English" or "Cambiar a espanol", accion = function() OS.cambiar_idioma() end })
+    elseif menu.pagina == "ayuda" then
+        for _, a in ipairs(AYUDA) do table.insert(it, { texto = a[1], nota = a[2], icono = a[3], derecha = "", accion = function() end }) end
     elseif menu.pagina == "equipo" then
         for _, c in ipairs(CATALOGO) do fila_mejora(it, c, G.niveles[c.id], comprar_mueble) end
     elseif menu.pagina == "pc" then
@@ -1432,9 +1452,17 @@ local function armar_menu()
     end
     menu.items = it
     menu.fila = limitar(menu.fila, 1, #it)
-    menu.titulo = menu.pagina == "principal" and "EN VIVO" or (menu.pagina == "equipo" and "MEJORAR EQUIPO" or "MEJORAR LA PC")
+    local nombres = { principal = "Menu principal", equipo = "Mejorar equipo", pc = "Mejorar la PC", ayuda = "Como se juega" }
+    menu.titulo = nombres[menu.pagina]
+    for _, c in ipairs(COMPONENTES) do if c.id == menu.pagina then menu.titulo = c.nombre end end
+    -- Que conviene hacer ahora.
+    if not G.lugar then menu.guia = "Primero compra tu setup y colocalo en una casa"
+    elseif en_vivo then menu.guia = "Estas en vivo: haz algo emocionante o cumple un reto"
+    elseif G.pedidos and #G.pedidos > 0 then menu.guia = "Tienes un pedido en camino: espera cerca de tu setup"
+    elseif distancia_setup() >= AJUSTES.distancia_uso then menu.guia = "Acercate a tu setup para sentarte y usar la PC"
+    else menu.guia = "Todo listo: empieza un directo o enciende la PC" end
     local q = math.floor(calidad_setup())
-    menu.info = string.format("%d seguidores   Calidad %d/100 (%s)", G.seguidores, q, resolucion(q))
+    menu.seguidores, menu.calidad, menu.imagen = tostring(G.seguidores), q, resolucion(q)
     menu.saldo = A.saldo and dinero_texto(A.saldo) or ""
 end
 
@@ -1467,7 +1495,7 @@ local function atender_menu()
     elseif pulsa("BACKSPACE", "CIRCLE") then
         if menu.pagina == "principal" then menu.abierto = false
         else
-            ir_a((menu.pagina == "equipo" or menu.pagina == "pc") and "principal" or "pc")
+            ir_a((menu.pagina == "equipo" or menu.pagina == "pc" or menu.pagina == "ayuda") and "principal" or "pc")
             armar_menu()
         end
     end
@@ -1767,9 +1795,27 @@ function CAM.directo(hueco, solo_cara)
 end
 
 -- 8d. CANALES DE NPC ---------------------------------------------------------
--- Cada streamer es una persona real del juego en un cuarto que se arma, lejos de tu vista,
--- solo mientras lo miras. Habla con las voces del propio juego.
-local V = { canal = nil, chat = {}, seguidos = {}, dinero = {} }
+-- Cada streamer es una persona real del juego y habla con las voces del propio juego.
+--   cuarto: se arma lejos de tu vista, solo mientras lo miras
+--   calle:  esta de pie en un lugar real del mapa
+--   auto:   maneja por la zona con la camara en el tablero
+-- Los de calle y auto tambien aparecen cerca de ti: puedes saludarlos en persona.
+local V = { canal = nil, chat = {}, seguidos = {}, dinero = {}, fuera = {}, visto = {}, proximo = 90 }
+-- Puntos del recorrido de ejemplo de VISE (licencia MIT), revisados para esta version del juego.
+V.lugares = {
+    playa = { "Vice Beach", 123.02, -1631.72, 15.0 }, centro = { "Vice City", -1102.21, 789.84, 5.5 },
+    metro = { "Vice City Este", -488.0, 1252.0, 6.5 }, keys = { "Los Keys", -2275.58, -5708.98, 4.33 },
+    pantano = { "Grassrivers", -4495.0, -3739.0, 6.5 }, costa = { "Costa sur", -3066.57, -3686.25, 2.28 },
+    puerto = { "Port Gellhorn", -6373.7, 3844.0, 17.5 }, monte = { "Mount Kalaga", -2868.0, 6081.0, 156.0 },
+}
+-- { tipo, lugar, animacion de pie o auto }. Los que no estan aqui transmiten desde su cuarto.
+V.donde = {
+    GatorDan = { "calle", "pantano", "stand_smoke" }, SkateNico = { "calle", "playa", "stand_cellphone" },
+    ProTurista = { "calle", "keys", "stand_cellphone" }, CubanitoFM = { "calle", "centro", "stand_drink" },
+    HippieSol = { "calle", "monte", "stand_drink" },
+    MC_Calle8 = { "auto", "metro", "sultan" }, TurnoDeNoche = { "auto", "costa", "stanierg2" },
+    ReyDelPodcast = { "auto", "puerto", "baller8" },
+}
 local CANALES = {
     { "LunaBytes", "a_f_y_aa_hipsterarty_casual_mixed_mid_00", "sit_officechair_atdesk_computer", "Solo charlando", "Cafe, musica y chisme", 640, { 255, 90, 170 }, "prop_am_shelf_com_w_03a", "ella" },
     { "GatorDan", "a_m_x_aa_swampfolk_casual_mixed_low_00", "sit_chair_drink", "Vida en el pantano", "Hoy les cuento lo del caiman", 1850, { 120, 220, 90 }, "mint_shelf_wood_02a", "el" },
@@ -1798,23 +1844,101 @@ local FRASES = {
         "Si se corta es por la tormenta, no por la renta", "Prometo que manana empiezo temprano" },
 }
 
-function V.en_linea(i) return (i + math.floor(A.reloj / 420)) % 5 ~= 0 end
+function V.en_linea(i) return A.reloj > (V.fuera[i] or 0) and (i + math.floor(A.reloj / 420)) % 5 ~= 0 end
 function V.viendo(i)
     local k = CANALES[i]
     return math.floor(k[6] * (1 + 0.18 * math.sin(A.reloj / 47 + i * 2.1) + 0.05 * math.sin(A.reloj / 9 + i)))
 end
 
+function V.tipo(i)
+    local d = V.donde[CANALES[i][1]]
+    if d then return d[1], V.lugares[d[2]], d[3] end
+    return "cuarto"
+end
+
+-- Busca un punto de acera (o de calle, para autos) cerca de un lugar.
+function V.punto(x, y, z, auto)
+    local b, r = buffer.create(16), buffer.create(16)
+    for vuelta = 0, 16 do -- primero ahi mismo, despues en circulos
+        local g, d = vuelta * PI / 4, vuelta == 0 and 0 or (vuelta <= 8 and 35 or 90)
+        local px, py = x + math.cos(g) * d, y + math.sin(g) * d
+        if auto then
+            if N("PATH::GET_CLOSEST_VEHICLE_NODE_WITH_HEADING", "v3,buf,buf,i32->b", px, py, z, b, r, 1) == true then
+                return buffer.readf32(b, 0), buffer.readf32(b, 4), buffer.readf32(b, 8), buffer.readf32(r, 0)
+            end
+        else
+            for _, filtro in ipairs({ 13, 12 }) do -- acera; o cualquier suelo que no sea interior ni agua
+                if N("PATH::GET_SAFE_COORD_FOR_PED", "v3,b,buf,i32->b", px, py, z, true, b, filtro) == true then
+                    local qx, qy, qz = buffer.readf32(b, 0), buffer.readf32(b, 4), buffer.readf32(b, 8)
+                    if N("PATH::IS_POINT_ON_ROAD", "v3->b", qx, qy, qz) ~= true then return qx, qy, qz, 0 end
+                end
+            end
+        end
+    end
+    return nil
+end
+
+function V.sentar_en_auto(ped, auto, prisa)
+    N("PED::SET_PED_INTO_VEHICLE", "h,h,i32->", ped, auto, -1)
+    N("VEHICLE::SET_VEHICLE_ENGINE_ON", "h,b,b,b->", auto, true, true, false)
+    N("TASK::TASK_VEHICLE_DRIVE_WANDER", "h,h,f32,i32,b->", ped, auto, prisa, 1065091, false)
+end
+
+-- Mirar un lugar lejano: el juego carga esa zona y tu personaje queda quieto,
+-- porque el suelo de tu casa puede descargarse mientras tanto.
+function V.ir_a_zona(x, y, z)
+    V.lejos = true
+    if V.quieto ~= A.ped then
+        V.quieto = A.ped
+        N("ENTITY::FREEZE_ENTITY_POSITION", "h,b->", A.ped, true)
+    end
+    V.volver = nil
+    N("STREAMING::SET_FOCUS_POS_AND_VEL", "v3,v3->", x, y, z, 0.0, 0.0, 0.0)
+    N("STREAMING::LOAD_SCENE_STOP", "->")
+    N("STREAMING::LOAD_SCENE_START_SPHERE", "v3,f32,i32->b", x, y, z, 60.0, 0)
+end
+function V.dejar_zona()
+    if not V.lejos then return end
+    V.lejos = nil
+    N("STREAMING::LOAD_SCENE_STOP", "->")
+    N("STREAMING::CLEAR_FOCUS", "->")
+    V.volver = A.reloj
+end
+-- Suelta a tu personaje cuando el suelo de tu casa ya volvio.
+function V.soltar(ya)
+    if not V.quieto or (V.lejos and not ya) then return end
+    local paso = A.reloj - (V.volver or A.reloj)
+    if not ya and paso < 10 then
+        if A.x then N("STREAMING::REQUEST_COLLISION_AT_COORD", "v3->", A.x, A.y, A.z) end
+        if paso < 0.5 or N("ENTITY::HAS_COLLISION_LOADED_AROUND_POSITION", "v3->b", A.x, A.y, A.z) ~= true then return end
+    end
+    if existe(V.quieto) then N("ENTITY::FREEZE_ENTITY_POSITION", "h,b->", V.quieto, false) end
+    V.quieto, V.volver = nil, nil
+end
+
 function V.cerrar()
     if not V.canal then return end
-    for _, nombre in ipairs({ "npc", "npc_silla", "npc_fondo1", "npc_fondo2", "npc_fondo3", "npc_letrero" }) do quitar_temporal(nombre) end
+    V.dejar_zona()
+    V.viaje = nil
+    for _, nombre in ipairs({ "npc", "npc_auto", "npc_silla", "npc_fondo1", "npc_fondo2", "npc_fondo3", "npc_letrero" }) do quitar_temporal(nombre) end
     V.canal, V.sitio, V.actuando, V.fondos, V.frase = nil, nil, nil, nil, nil
 end
 
 function V.abrir(i)
     V.cerrar()
     if not G.lugar then return end
-    local k = CANALES[i]
+    if V.vecino and V.vecino.i == i then V.despedir() end
     V.canal, V.desde, V.chat, V.siguiente, V.habla_en = i, A.reloj, {}, 0, A.reloj + 5
+    local tipo, lugar = V.tipo(i)
+    if tipo == "cuarto" then V.armar_cuarto(); return end
+    V.viaje = { tipo = tipo, desde = A.reloj, x = lugar[2], y = lugar[3], z = lugar[4] }
+    V.ir_a_zona(lugar[2], lugar[3], lugar[4])
+end
+
+function V.armar_cuarto()
+    local k = CANALES[V.canal]
+    V.dejar_zona()
+    V.viaje = nil
     -- Alto sobre tu casa: nadie lo ve y no estorba a nada.
     V.sitio = { x = G.lugar.x, y = G.lugar.y, z = G.lugar.z + 45, h = 0 }
     local s = V.sitio
@@ -1824,8 +1948,58 @@ function V.abrir(i)
     if k[3]:sub(1, 4) == "sit_" then crear_temporal("npc_silla", "prop_am_chair_office_05a", s.x, s.y - 0.05, s.z, s.h + math.pi) end
 end
 
-function V.decir(tipo)
-    local h = V.canal and temporales.npc and temporales.npc.h
+-- Directo desde la calle o un auto. Si la zona no carga, el streamer transmite desde su cuarto.
+function V.viajar()
+    local v, k = V.viaje, CANALES[V.canal]
+    if not v.listo then
+        if not cada("zona", 0.2) then return end
+        N("STREAMING::REQUEST_COLLISION_AT_COORD", "v3->", v.x, v.y, v.z)
+        local paso = A.reloj - v.desde
+        if paso > 11 then
+            registrar("no cargo la zona de " .. k[1] .. ", va a su cuarto")
+            for _, nombre in ipairs({ "npc", "npc_auto" }) do quitar_temporal(nombre) end
+            V.armar_cuarto()
+            return
+        end
+        if paso < 1.5 or N("ENTITY::HAS_COLLISION_LOADED_AROUND_POSITION", "v3->b", v.x, v.y, v.z) ~= true then return end
+        if paso < 6 and N("STREAMING::IS_LOAD_SCENE_LOADED", "->b") ~= true then return end
+        local x, y, z, h = V.punto(v.x, v.y, v.z, v.tipo == "auto")
+        if not x then return end -- se intenta otra vez hasta que se acabe el tiempo
+        v.listo = true
+        local _, _, extra = V.tipo(V.canal)
+        V.sitio = { x = x, y = y, z = z, h = h }
+        crear_temporal("npc", k[2], x, y, z + 1, h, true)
+        if v.tipo == "auto" then crear_temporal("npc_auto", extra, x, y, z + 0.6, h, "auto") end
+        return
+    end
+    local p, a = temporales.npc, temporales.npc_auto
+    if (p and p.fallo) or (a and a.fallo) then
+        for _, nombre in ipairs({ "npc", "npc_auto" }) do quitar_temporal(nombre) end
+        V.armar_cuarto()
+        return
+    end
+    if not p or not p.h or not existe(p.h) or (a and (not a.h or not existe(a.h))) then return end
+    if not V.actuando then
+        N("ENTITY::SET_ENTITY_INVINCIBLE", "h,b->", p.h, true)
+        if a then
+            N("ENTITY::SET_ENTITY_INVINCIBLE", "h,b->", a.h, true)
+            V.sentar_en_auto(p.h, a.h, 11.0)
+        else
+            local _, _, escena = V.tipo(V.canal)
+            N("TASK::TASK_START_SCENARIO_IN_PLACE_HASH", "h,u32,i32,b,u32,f32,b->", p.h, vise.joaat(escena), -1, true, 0, V.sitio.h, false)
+        end
+        V.actuando = A.reloj
+        V.habla_en = A.reloj + 2
+    end
+    -- El auto se mueve: la zona cargada va con el.
+    if a and cada("zona", 0.4) then
+        local x, y, z = N("ENTITY::GET_ENTITY_COORDS", "h,b->v3", a.h, true)
+        if x then N("STREAMING::SET_FOCUS_POS_AND_VEL", "v3,v3->", x, y, z, 0.0, 0.0, 0.0) end
+    end
+end
+
+function V.decir(tipo, quien)
+    local h = quien or (V.canal and temporales.npc and temporales.npc.h)
     if not h or not existe(h) then return end
     V.frase = azar(FRASES[tipo] or FRASES.charla)
     V.frase_hasta = A.reloj + 2.5 + #V.frase * 0.05
@@ -1853,14 +2027,17 @@ end
 
 function V.lista() -- "ok", "cargando" o "fallo"
     local t = temporales.npc
+    if V.viaje and (not t or t.fallo) then return "cargando" end
     if not t or t.fallo then return "fallo" end
     if t.h and not existe(t.h) then return "fallo" end
     return t.h and V.actuando and A.reloj > V.actuando + 1.2 and "ok" or "cargando"
 end
 
 function V.atender(hueco)
+    local viaje = V.viaje
+    if viaje then V.viajar() end
     local k, s, t = CANALES[V.canal], V.sitio, temporales.npc
-    if t and t.h and not V.actuando and existe(t.h) then
+    if not V.viaje and t and t.h and not V.actuando and existe(t.h) then
         N("ENTITY::SET_ENTITY_VISIBLE", "h,b->", t.h, true)
         N("ENTITY::SET_ENTITY_INVINCIBLE", "h,b->", t.h, true)
         N("ENTITY::FREEZE_ENTITY_POSITION", "h,b->", t.h, true)
@@ -1870,28 +2047,163 @@ function V.atender(hueco)
         V.habla_en = A.reloj + 2
     end
     -- El fondo se repite a los lados hasta llenar la imagen.
-    if not V.fondos and temporales.npc_fondo1 and temporales.npc_fondo1.h then
+    if not V.viaje and not V.fondos and temporales.npc_fondo1 and temporales.npc_fondo1.h then
         local m = medir(k[8])
         local ancho = m and limitar(m.x2 - m.x1, 0.4, 3) or 1
         crear_temporal("npc_fondo2", k[8], s.x - ancho, s.y - 1.1, s.z, s.h + math.pi)
         crear_temporal("npc_fondo3", k[8], s.x + ancho, s.y - 1.1, s.z, s.h + math.pi)
         V.fondos = true
     end
-    if t and t.h and existe(t.h) then
+    if V.viaje and t and t.h and V.actuando and existe(t.h) then
+        -- En la calle y en el auto la camara va delante de la cara, como un celular o una camara de tablero.
+        local auto = temporales.npc_auto
+        local ex, ey, ez = N("ENTITY::GET_ENTITY_COORDS", "h,b->v3", t.h, true)
+        local rumbo = numero(N("ENTITY::GET_ENTITY_HEADING", "h->f32", auto and auto.h or t.h), 0)
+        local x, y, z = N("PED::GET_PED_BONE_COORDS", "h,i32,v3->v3", t.h, 0x34C53E77, 0, 0, 0)
+        if ex and (not x or metros(x, y, z, ex, ey, ez) > 3) then x, y, z = ex, ey, ez + 0.6 end
+        if x then
+            local lejos, lado = auto and 0.68 or 1.15, auto and 0.10 or 0.22 + math.sin(A.reloj * 0.5) * 0.02
+            local fx, fy = -math.sin(rumbo), math.cos(rumbo)
+            CAM.mirar(x + fx * lejos + fy * lado, y + fy * lejos - fx * lado, z + 0.06, x, y, z - 0.05, auto and 52 or 46, hueco)
+        end
+    elseif not V.viaje and t and t.h and existe(t.h) then
         local x, y, z = N("PED::GET_PED_BONE_COORDS", "h,i32,v3->v3", t.h, 0x34C53E77, 0, 0, 0)
         if not x or metros(x, y, z, s.x, s.y, s.z + 1) > 3 then x, y, z = s.x, s.y, s.z + 1.3 end
         local vaiven = math.sin(A.reloj * 0.4) * 0.01
         CAM.mirar(x + 0.12 + vaiven, y + 1.05, z + 0.04, x, y, z - 0.10, 38, hueco)
         N("GRAPHICS::DRAW_LIGHT_WITH_RANGE", "v3,i32,i32,i32,f32,f32->", x + 0.5, y + 1.1, z + 0.5, 255, 236, 214, 3.5, AJUSTES.fuerza_luz * 0.8)
         N("GRAPHICS::DRAW_LIGHT_WITH_RANGE", "v3,i32,i32,i32,f32,f32->", x - 0.7, y - 0.4, z + 0.5, k[7][1], k[7][2], k[7][3], 3.5, AJUSTES.fuerza_luz * 1.6)
-        if V.lista() == "ok" and A.reloj > V.habla_en then
-            V.decir(V.saludo and "charla" or "hola")
-            V.saludo = true
-        end
+    end
+    if V.lista() == "ok" and A.reloj > V.habla_en then
+        V.decir(V.saludo and "charla" or "hola")
+        V.saludo = true
     end
     if A.reloj > V.siguiente and V.lista() == "ok" then
         V.siguiente = A.reloj + limitar(900 / k[6], 0.5, 3) * (0.6 + math.random())
         V.comentar(azar(CHAT[math.random() < 0.5 and "mesa" or "calle"]))
+    end
+end
+
+-- ENCUENTROS: un streamer de calle o de auto cerca de ti, uno a la vez.
+function V.despedir()
+    quitar_temporal("vecino")
+    quitar_temporal("vecino_auto")
+    V.vecino, V.placa = nil, nil
+end
+
+function V.traer(i, x, y, z, h, en_casa)
+    local k, tipo, _, extra = CANALES[i], V.tipo(i)
+    V.vecino = { i = i, tipo = tipo, en_casa = en_casa }
+    crear_temporal("vecino", k[2], x, y, z + 1, h, true)
+    if tipo == "auto" then crear_temporal("vecino_auto", extra, x, y, z + 0.6, h, "auto") end
+end
+
+function V.buscar_vecino()
+    -- 1. Su lugar de siempre, si pasas por ahi.
+    for i = 1, #CANALES do
+        local tipo, lugar = V.tipo(i)
+        if lugar and V.en_linea(i) and A.reloj > (V.visto[i] or 0) then
+            local d = metros(lugar[2], lugar[3], 0, A.x, A.y, 0)
+            if d < 150 and d > 20 then
+                local x, y, z, h = V.punto(lugar[2], lugar[3], lugar[4], tipo == "auto")
+                if x then V.traer(i, x, y, z, h, true); return end
+            end
+        end
+    end
+    -- 2. Cada pocos minutos, uno anda por donde tu estas.
+    if A.reloj < V.proximo then return end
+    V.proximo = A.reloj + 8
+    if N("INTERIOR::GET_INTERIOR_FROM_ENTITY", "h->i32", A.ped) ~= 0 then return end -- solo al aire libre
+    if numero(N("PLAYER::GET_PLAYER_WANTED_LEVEL", "i32->i32", 0), 0) > 0 then return end
+    local libres = {}
+    for i = 1, #CANALES do
+        if V.tipo(i) ~= "cuarto" and V.en_linea(i) and A.reloj > (V.visto[i] or 0) then table.insert(libres, i) end
+    end
+    if #libres == 0 then return end
+    local i = azar(libres)
+    local _, _, rumbo = N("CAMERA::GET_GAMEPLAY_CAM_ROT", "i32->v3", 2)
+    local g = numero(rumbo, 0) + (math.random() - 0.5) * 2
+    local d = A.en_auto_ahora and 130 or 70
+    local x, y, z, h = V.punto(A.x - math.sin(g) * d, A.y + math.cos(g) * d, A.z, V.tipo(i) == "auto")
+    if not x or math.abs(z - A.z) > 12 then return end
+    local lejos = metros(x, y, 0, A.x, A.y, 0)
+    if lejos < 30 or lejos > 200 then return end -- que no aparezca de golpe en tu cara
+    V.traer(i, x, y, z, h, false)
+end
+
+function V.saludar_en_persona()
+    local e, k = V.vecino, CANALES[V.vecino.i]
+    local h = temporales.vecino.h
+    V.decir("saludo", h)
+    if e.tipo == "calle" then
+        N("TASK::TASK_TURN_PED_TO_FACE_ENTITY", "h,h,i32,f32,f32,f32->", h, A.ped, -1, -1.0, -1.0, -1.0)
+        e.vuelve = A.reloj + 7
+    end
+    if e.saludado then return end
+    e.saludado = true
+    local n = 5 + math.floor(k[6] * 0.01)
+    if en_vivo then
+        n = n * 2
+        A.exacto = A.exacto + k[6] * 0.02
+        reaccion("saludo", 6, 0.35)
+    end
+    G.seguidores, A.nuevos, A.sucio = G.seguidores + n, (A.nuevos or 0) + n, true
+    avisar("Saliste en el directo de " .. k[1] .. ": +" .. n .. " seguidores")
+end
+
+function V.pasear()
+    V.soltar(false)
+    local e = V.vecino
+    V.placa = nil
+    if G.sin_calle == 1 then if e then V.despedir() end return end
+    if not e then
+        if not OS.abierto and not OS.pendiente and not modo and not A.muerto_ahora and cada("vecino", 2) then V.buscar_vecino() end
+        return
+    end
+    local t, a = temporales.vecino, temporales.vecino_auto
+    if not t or t.fallo or (a and a.fallo) or (t.h and not existe(t.h)) or (a and a.h and not existe(a.h)) then
+        V.visto[e.i], V.proximo = A.reloj + 120, A.reloj + 60
+        V.despedir()
+        return
+    end
+    if not t.h or (a and not a.h) then return end
+    if not e.listo then
+        e.listo = true
+        N("PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS", "h,b->", t.h, false) -- se asusta y reacciona como cualquiera
+        if a then V.sentar_en_auto(t.h, a.h, 9.0) else e.vuelve = 0 end
+        if not e.en_casa then avisar(CANALES[e.i][1] .. " esta en vivo cerca de ti") end
+    end
+    local x, y, z = N("ENTITY::GET_ENTITY_COORDS", "h,b->v3", t.h, true)
+    if not x then return end
+    local d = metros(x, y, z, A.x, A.y, A.z)
+    if d > 230 or (not V.en_linea(e.i) and d > 40) or (e.muerto and d > 90) then
+        V.visto[e.i] = A.reloj + (e.saludado and 600 or 240)
+        V.proximo = A.reloj + 180 + math.random() * 180
+        V.despedir()
+        return
+    end
+    if e.muerto then return end
+    if N("ENTITY::IS_ENTITY_DEAD", "h->b", t.h) == true then
+        e.muerto = true
+        V.fuera[e.i] = A.reloj + 900
+        avisar("Se corto el directo de " .. CANALES[e.i][1])
+        return
+    end
+    if e.vuelve and A.reloj > e.vuelve then
+        e.vuelve = nil
+        local _, _, escena = V.tipo(e.i)
+        N("TASK::TASK_START_SCENARIO_IN_PLACE_HASH", "h,u32,i32,b,u32,f32,b->", t.h, vise.joaat(escena), -1, true, 0,
+            numero(N("ENTITY::GET_ENTITY_HEADING", "h->f32", t.h), 0), false)
+    end
+    if OS.abierto or OS.pendiente or menu.abierto or modo then return end
+    if d < (a and 55 or 30) then
+        local px, py = a_pantalla(x, y, z + (a and 1.5 or 1.05))
+        if px then V.placa = { nombre = CANALES[e.i][1], viendo = V.viendo(e.i), x = px, y = py } end
+    end
+    if d < 14 and cada("vecino_habla", 11) then V.decir("charla", t.h) end
+    if d < (a and 7 or 2.8) and not INTER.texto and not INTER.trabajo and not (A.en_auto_ahora and not a) then
+        INTER.texto, INTER.px = "Saludar a " .. CANALES[e.i][1], nil
+        if pide_accion() then V.saludar_en_persona() end
     end
 end
 
@@ -2218,6 +2530,10 @@ function P.explorar()
             c(x, y, w, alto, 0, 0, 0, 0.6)
             t(x + w / 2, y + alto - 40, "Desconectado", 15, 0.8, 0.8, 0.82, 1, 0, 1)
         end
+        local tipo, lugar = V.tipo(i)
+        local sitio = tipo == "cuarto" and "En su cuarto" or (tipo == "auto" and "En auto" or lugar[1])
+        c(x + w - 132, y + 10, 122, 22, 0, 0, 0, 0.6, 4)
+        t(x + w - 71, y + 13, sitio, 12, 1, 1, 1, 0.95, 1, 1)
         t(x, y + alto + 10, k[5], 16, 1, 1, 1, vivo and 1 or 0.55, 1)
         t(x, y + alto + 34, k[1] .. (V.seguidos[i] and "   (sigues)" or ""), 14, 0.72, 0.72, 0.76)
         t(x + w, y + alto + 34, k[4], 14, 0.72, 0.6, 1, 1, 0, 2)
@@ -2257,6 +2573,14 @@ function P.canal()
     t(v.x, y, k[5], 20, 1, 1, 1, 1, 2)
     t(v.x, y + 29, k[1], 15, 0.75, 0.6, 1, 1, 1)
     t(v.x + 170, y + 29, k[4], 15, 0.72, 0.72, 0.76)
+    local tipo, lugar = V.tipo(i)
+    if lugar then
+        t(v.x + 330, y + 29, (tipo == "auto" and "En auto por " or "En ") .. lugar[1], 15, 0.98, 0.72, 0.4, 1, 1)
+        boton(v.x + w - 190, y + 24, 190, 28, "Marcar en el mapa", function()
+            N("HUD::_SET_NEW_WAYPOINT_AT_COORD", "f32,f32,f32,i32->", lugar[2], lugar[3], lugar[4], 0)
+            decir_nota("Listo: sigue la ruta para conocerlo en persona")
+        end, nil, 13)
+    end
     local by, bw = y + 60, (w - 4 * 10) / 5
     local function b(n, texto, f, color) boton(v.x + (n - 1) * (bw + 10), by, bw, 44, texto, f, color, 15) end
     b(1, V.seguidos[i] and "Dejar de seguir" or "Seguir", function() V.seguidos[i] = not V.seguidos[i] end, not V.seguidos[i] and MORADO or nil)
@@ -2603,7 +2927,7 @@ vise.on_tick(function(dt)
     if not vise.native.available() then return end
     local ped = N("PLAYER::PLAYER_PED_ID", "->h")
     if not existe(ped) then A.ped = nil; return end
-    if A.ped and A.ped ~= ped then A.sentado, asiento = false, nil; cancelar_entrega(); INTER.trabajo = nil; choque_silla(true); OS.apagar(false) end -- cambiaste de personaje
+    if A.ped and A.ped ~= ped then A.sentado, asiento = false, nil; cancelar_entrega(); INTER.trabajo = nil; choque_silla(true); OS.apagar(false); V.soltar(true); V.despedir() end -- cambiaste de personaje
     A.ped = ped
     local x, y, z = N("ENTITY::GET_ENTITY_COORDS", "h,b->v3", ped, true)
     if not x then return end
@@ -2647,6 +2971,7 @@ vise.on_tick(function(dt)
     atender_piezas()
     if G.lugar then atender_asiento() end
     if not modo then atender_entrega(); INTER.atender(dt) end
+    V.pasear()
     INTER.alumbrar()
     OS.sonido()
     if not OS.web_listo and A.reloj < 60 and cada("hola", 3) then OS.mandar({ cmd = "hola" }) end
@@ -2663,6 +2988,9 @@ vise.on_unload(function(motivo)
     if motivo == "shutdown" then return end
     OS.apagar(false)
     CAM.quitar(0)
+    V.cerrar()
+    V.soltar(true)
+    V.despedir()
     if A.ped then levantarse() end
     cancelar_entrega()
     quitar_todo()
@@ -3144,6 +3472,62 @@ Conducir=Driving
 Explorar en auto=Drive and explore
 Disparos en linea=Online shooter
 Para salir de un juego: Inicio, o mantener Circulo=To leave a game: Home, or hold Circle
+En su cuarto=In their room
+En auto=In a car
+Marcar en el mapa=Mark on the map
+Listo: sigue la ruta para conocerlo en persona=Done: follow the route to meet them in person
+Los Keys=The Keys
+Vice City Este=East Vice City
+Costa sur=South coast
+En auto por Vice City Este=Driving around East Vice City
+En auto por Costa sur=Driving around the south coast
+En auto por Port Gellhorn=Driving around Port Gellhorn
+En Los Keys=In the Keys
+En Vice Beach=At Vice Beach
+En Vice City=In Vice City
+En Grassrivers=In Grassrivers
+En Mount Kalaga=At Mount Kalaga
+DIRECTO=STREAM
+TU SETUP=YOUR SETUP
+MEJORAS=UPGRADES
+OPCIONES=OPTIONS
+SIN DIRECTO=NOT LIVE
+SI=ON
+NO=OFF
+elegir=select
+cerrar=close
+volver=back
+Enter / X=Enter / X
+Borrar / O=Backspace / O
+Menu principal=Main menu
+Como se juega=How to play
+Guia rapida en 6 pasos=Quick guide in 6 steps
+Streamers por el mapa=Streamers around the map
+Te cruzas con otros streamers en la calle y en auto=Run into other streamers on the street and in cars
+Cierra el directo y guarda lo que ganaste=Ends the stream and keeps what you earned
+Cerca del setup te sientas solo. Tambien sirve en la calle=Near your setup you sit down by yourself. Also works outside
+Internet, TUICH, juegos, camara y tienda=Internet, TUICH, games, webcam and shop
+Llevalo a otro lugar o a otra casa=Take it to another spot or house
+Mesa, silla, monitor y PC. Ponlo en cualquier casa=Desk, chair, monitor and PC. Place it in any house
+Acomoda cada objeto y tu asiento=Adjust each object and your seat
+Procesador, grafica, RAM e internet: menos lag=Processor, graphics, RAM and internet: less lag
+Primero compra tu setup y colocalo en una casa=First, buy your setup and place it in a house
+Estas en vivo: haz algo emocionante o cumple un reto=You're live: do something exciting or beat a dare
+Tienes un pedido en camino: espera cerca de tu setup=You have an order on the way: wait near your setup
+Acercate a tu setup para sentarte y usar la PC=Go to your setup to sit down and use the PC
+Todo listo: empieza un directo o enciende la PC=All set: start a stream or turn on the PC
+1. Coloca tu setup=1. Place your setup
+Compralo aqui y ponlo en una casa. Mira al suelo para apuntar=Buy it here and put it in a house. Look at the floor to aim
+2. Empieza un directo=2. Start a stream
+Acercate a la mesa y elige Empezar directo, o pulsa Re Pag=Go to the desk and choose Start stream, or press Page Up
+3. Haz cosas emocionantes=3. Do exciting things
+El chat reacciona a choques, policia y saltos. Los retos pagan=Chat reacts to crashes, police and jumps. Dares pay cash
+4. Gana dinero y mejora=4. Earn cash and upgrade
+Pide piezas mejores: llegan en caja y tu las instalas=Order better parts: they come in a box and you install them
+5. Usa la PC=5. Use the PC
+Mira la PC y pulsa G o Cuadrado: juegos, internet y TUICH=Look at the PC and press G or Square: games, internet and TUICH
+6. Conoce a otros streamers=6. Meet other streamers
+Andan por la calle y en auto. Acercate y saluda=They are out on the street and in cars. Walk up and say hi
 ]], "[^\n]+") do
     local a, b = linea:match("^(.-)=(.*)$")
     if a then INGLES[a] = b end
@@ -3188,6 +3572,10 @@ local TROZOS = {
     { "Pedido a Sahara: ", "Ordered from Sahara: " },
     { "Te faltan ", "You are short by " },
     { " mejoras instaladas", " upgrades installed" },
+    { " esta en vivo cerca de ti", " is live near you" },
+    { "Saludar a ", "Say hi to " },
+    { "Saliste en el directo de ", "You were on stream with " },
+    { "Se corto el directo de ", "Stream cut off: " },
 }
 local traducidas, cuantas = {}, 0
 
@@ -3234,6 +3622,7 @@ end
 -- Aqui solo se dibuja: las funciones del juego no se pueden usar en esta parte.
 local COLORES = { { 1, 0.45, 0.65 }, { 0.4, 0.85, 1 }, { 1, 0.8, 0.35 }, { 0.55, 1, 0.6 }, { 0.8, 0.6, 1 }, { 1, 0.6, 0.4 } }
 local E = 1 -- escala segun tu pantalla
+local LOGO = 3.250 -- ancho / alto del logo
 
 local function caja(x, y, w, h, r, g, b, a, redondo)
     vise.ui.draw_rect(x * E, y * E, w * E, h * E, r, g, b, a, (redondo or 8) * E)
@@ -3283,33 +3672,94 @@ local function dibujar_directo()
     end
 end
 
+local function tecla(x, y, texto, que) -- "[Enter] elegir"; devuelve donde sigue
+    local w = ancho_letras(texto, 13, 2) + 18
+    caja(x, y, w, 24, 0.24, 0.22, 0.32, 1, 5)
+    letras(x + w / 2, y + 5, texto, 13, 1, 1, 1, 1, 2, 1)
+    letras(x + w + 8, y + 4, que, 14, 0.75, 0.74, 0.82)
+    return x + w + 8 + ancho_letras(que, 14, 0) + 22
+end
+
 local function dibujar_menu(ancho)
-    local x, w = ancho / 2 - 260, 520
-    local alto = 120 + #menu.items * 34 + 34
-    caja(x, 150, w, alto, 0.05, 0.05, 0.08, 0.93, 12)
-    letras(x + 24, 166, menu.titulo or "", 24, 1, 0.4, 0.6, 1, 2)
-    letras(x + w - 24, 170, menu.saldo or "", 18, 0.5, 0.95, 0.55, 1, 1, 2)
-    letras(x + 24, 200, menu.info or "", 15, 0.75, 0.75, 0.82)
+    local w, fila_h, cabeza = 600, 50, 176
+    local x = ancho / 2 - w / 2
+    local alto = cabeza + 48
+    for _, it in ipairs(menu.items) do alto = alto + fila_h + (it.grupo and 28 or 0) end
+    local y0 = math.max(24, 500 - alto / 2)
+    caja(x, y0, w, alto, 0.055, 0.05, 0.085, 0.96, 16)
+    vise.ui.draw_rect_gradient(x * E, (y0 + 14) * E, w * E, 4 * E, 1, 0.24, 0.5, 1, 0.48, 0.24, 1, 1)
+    vise.ui.draw_image("en_vivo_img/logo.png", (x + 22) * E, (y0 + 28) * E, 58 * LOGO * E, 58 * E, 1, 1, 1, 1)
+    -- Estado del directo y dinero
+    local estado = en_vivo and "EN VIVO" or "SIN DIRECTO"
+    local we = ancho_letras(estado, 13, 2) + 20
+    caja(x + w - 22 - we, y0 + 30, we, 24, en_vivo and 0.88 or 0.24, en_vivo and 0.1 or 0.22, en_vivo and 0.2 or 0.32, 1, 12)
+    letras(x + w - 22 - we / 2, y0 + 35, estado, 13, 1, 1, 1, 1, 2, 1)
+    letras(x + w - 22, y0 + 60, menu.saldo or "", 20, 0.5, 0.95, 0.6, 1, 2, 2)
+    -- Numeros importantes
+    letras(x + 24, y0 + 98, menu.titulo or "", 18, 1, 1, 1, 1, 2)
+    local cq = "Calidad " .. (menu.calidad or 0) .. "/100 (" .. (menu.imagen or "") .. ")"
+    letras(x + w - 22, y0 + 100, (menu.seguidores or "0") .. " seguidores   " .. cq, 14, 0.78, 0.76, 0.86, 1, 0, 2)
+    -- Consejo
+    caja(x + 18, y0 + 128, w - 36, 34, 0.48, 0.24, 1, 0.22, 8)
+    caja(x + 18, y0 + 128, 4, 34, 0.62, 0.4, 1, 1, 2)
+    letras(x + 34, y0 + 136, menu.guia or "", 15, 0.93, 0.89, 1, 1, 1)
+    local y = y0 + cabeza
     for i, it in ipairs(menu.items) do
-        local y = 230 + (i - 1) * 34
-        if i == menu.fila then caja(x + 12, y, w - 24, 32, 0.85, 0.2, 0.42, 0.9, 6) end
-        letras(x + 24, y + 7, it.texto, 17, 1, 1, 1, 1, i == menu.fila and 1 or 0)
-        letras(x + w - 24, y + 7, it.derecha or "", 17, 1, 0.9, 0.55, 1, 1, 2)
+        if it.grupo then
+            letras(x + 24, y + 6, it.grupo, 12, 0.98, 0.42, 0.62, 1, 2)
+            y = y + 28
+        end
+        local si = i == menu.fila
+        if si then
+            caja(x + 12, y, w - 24, fila_h - 4, 0.8, 0.18, 0.46, 0.95, 10)
+        end
+        local tx = x + 26
+        if it.icono then
+            vise.ui.draw_image("en_vivo_img/m_" .. it.icono .. ".png", (x + 26) * E, (y + 10) * E, 26 * E, 26 * E, 1, 1, 1, si and 1 or 0.72)
+            tx = x + 66
+        end
+        letras(tx, y + 4, it.texto, 17, 1, 1, 1, 1, si and 2 or 1)
+        letras(tx, y + 26, it.nota or "", 13, si and 1 or 0.66, si and 0.92 or 0.65, si and 0.96 or 0.74)
+        letras(x + w - 26, y + 13, it.derecha or "", 16, 1, 0.88, 0.55, 1, 2, 2)
+        y = y + fila_h
     end
-    local it = menu.items[menu.fila]
-    local pie = 230 + #menu.items * 34 + 10
-    letras(x + 24, pie, it and it.nota or "", 15, 0.8, 0.8, 0.86)
-    letras(x + w - 24, pie, "X / Enter elegir     O / Borrar volver", 13, 0.55, 0.55, 0.62, 1, 0, 2)
+    local tx = tecla(x + 22, y + 10, "Enter / X", "elegir")
+    tx = tecla(tx, y + 10, "Borrar / O", menu.pagina == "principal" and "cerrar" or "volver")
+    letras(x + w - 22, y + 15, menu.fila .. "/" .. #menu.items, 13, 0.55, 0.54, 0.62, 1, 0, 2)
     -- Foto y rendimiento de la pieza elegida
+    local it = menu.items[menu.fila]
     if it and it.imagen then
         local fx = x + w + 14
-        caja(fx, 150, 384, 296, 0.05, 0.05, 0.08, 0.93, 12)
-        vise.ui.draw_image("en_vivo_img/" .. it.imagen .. ".png", (fx + 12) * E, 162 * E, 360 * E, 220 * E, 1, 1, 1, 1)
-        letras(fx + 16, 392, "Rendimiento", 15, 0.8, 0.8, 0.86)
+        caja(fx, y0, 384, 296, 0.055, 0.05, 0.085, 0.96, 16)
+        vise.ui.draw_image("en_vivo_img/" .. it.imagen .. ".png", (fx + 12) * E, (y0 + 12) * E, 360 * E, 220 * E, 1, 1, 1, 1)
+        letras(fx + 16, y0 + 242, "Rendimiento", 15, 0.8, 0.8, 0.86)
         for i = 1, NIVEL_MAX_PC do
             local lleno = i <= it.nivel
-            caja(fx + 16 + (i - 1) * 89, 416, 82, 12, lleno and 0.95 or 0.22, lleno and 0.3 or 0.22, lleno and 0.5 or 0.27, 1, 4)
+            caja(fx + 16 + (i - 1) * 89, y0 + 266, 82, 12, lleno and 0.95 or 0.22, lleno and 0.3 or 0.22, lleno and 0.5 or 0.27, 1, 4)
         end
+    end
+end
+
+-- Cartel sobre un streamer que esta cerca, y lo que dice.
+local function dibujar_vecino(ancho)
+    local p = V.placa
+    if not p then return end
+    if p.x > 0.03 and p.x < 0.97 and p.y > 0.05 and p.y < 0.95 then
+        local x, y = p.x * ancho, p.y * 1080
+        local w1, w2 = ancho_letras("EN VIVO", 12, 2) + 14, ancho_letras(p.nombre, 15, 2) + 20
+        local w3 = ancho_letras(p.viendo .. " viendo", 12, 0) + 12
+        local w = w1 + w2 + w3
+        caja(x - w / 2, y - 16, w, 30, 0.055, 0.05, 0.085, 0.86, 9)
+        caja(x - w / 2 + 4, y - 11, w1 - 4, 20, 0.88, 0.1, 0.2, 1, 5)
+        letras(x - w / 2 + 2 + w1 / 2, y - 8, "EN VIVO", 12, 1, 1, 1, 1, 2, 1)
+        letras(x - w / 2 + w1 + 8, y - 10, p.nombre, 15, 1, 1, 1, 1, 2)
+        letras(x + w / 2 - 10, y - 8, p.viendo .. " viendo", 12, 0.8, 0.78, 0.88, 1, 0, 2)
+    end
+    if V.frase and A.reloj < (V.frase_hasta or 0) then
+        local w = ancho_letras(V.frase, 18, 0) + ancho_letras(p.nombre .. ":", 18, 2) + 44
+        caja(ancho / 2 - w / 2, 826, w, 38, 0.055, 0.05, 0.085, 0.82, 9)
+        letras(ancho / 2 - w / 2 + 16, 834, p.nombre .. ":", 18, 1, 0.5, 0.7, 1, 2)
+        letras(ancho / 2 + w / 2 - 16, 834, V.frase, 18, 1, 1, 1, 1, 0, 2)
     end
 end
 
@@ -3442,12 +3892,13 @@ vise.ui.on_hud(function()
         letras(ancho / 2, 104, alerta.frase, 15, 1, 1, 1, 1, 0, 1)
     end
     if not menu.abierto and not modo then dibujar_entrega(ancho) end
-    if not menu.abierto and not modo then dibujar_interaccion(ancho) end
+    if not menu.abierto and not modo then dibujar_vecino(ancho); dibujar_interaccion(ancho) end
     if menu.abierto then dibujar_menu(ancho) end
     if modo then dibujar_ayuda(ancho, alto) end
     if A.aviso and A.reloj < A.aviso_hasta then
         local lw = ancho_letras(A.aviso, 17, 1) + 40
-        caja(ancho / 2 - lw / 2, alto - 190, lw, 38, 0.05, 0.05, 0.08, 0.9)
-        letras(ancho / 2, alto - 181, A.aviso, 17, 1, 1, 1, 1, 1, 1)
+        local ya = menu.abierto and alto - 112 or alto - 190 -- debajo del menu
+        caja(ancho / 2 - lw / 2, ya, lw, 38, 0.05, 0.05, 0.08, 0.9)
+        letras(ancho / 2, ya + 9, A.aviso, 17, 1, 1, 1, 1, 1, 1)
     end
 end)

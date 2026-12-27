@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.0 – 2026-12-26
+
+- NPC streamers now broadcast from the street, from a car or from their room
+- Street and car streamers can appear near you: say hi to gain followers
+- Channel pages show where each streamer is and can mark the area on the map
+- New branded menu with sections, descriptions, a "what to do next" tip and a short guide
+- Option to turn encounters off
+- Not verified inside the game yet
+
 ## 2026-12-26 – Third version
 
 - JoySystem now opens seven free 3D web games on the monitor, from their authors' sites (replaces the four 2D games)

@@ -1,8 +1,10 @@
+<p align="center"><img src="scripts/en_vivo_img/marca.png" width="110" alt="Logo de EN VIVO"></p>
+
 # EN VIVO
 
 **Arma tu setup, mejora tu PC y transmite. Un mod de vida de streamer para un jugador.**
 
-[Read in English](README.md) · [Instalación](#instalación) · [Controles](#controles) · [Cambios](CHANGELOG.md) · [Licencia](LICENSE)
+[Read in English](README.md) · [Descargar](../../releases/latest) · [Instalación](#instalación) · [Controles](#controles) · [Cambios](CHANGELOG.md) · [Licencia](LICENSE)
 
 | Escritorio | Juegos 3D |
 |---|---|
@@ -10,9 +12,13 @@
 | **Tienda de piezas** | **Streamers NPC** |
 | ![Tienda de piezas](docs/shop.png) | ![Streamers NPC](docs/channels.png) |
 
+**Menú del mod**
+
+![Menú del mod](docs/menu.png)
+
 *Vistas creadas con el simulador del mod, no capturadas dentro del juego.*
 
-> **Versión temprana.** Solo se probó en un simulador. El escritorio de la PC, los juegos web, los directos de NPC, la webcam y el navegador **todavía no se han comprobado dentro del juego**, así que puede haber fallos. Puedes avisar en [Issues](../../issues).
+> **Versión temprana.** Solo se probó en un simulador. El escritorio de la PC, los juegos web, los directos y encuentros con NPC, la webcam y el navegador **todavía no se han comprobado dentro del juego**, así que puede haber fallos. Puedes avisar en [Issues](../../issues).
 
 ## Qué puedes hacer
 
@@ -32,6 +38,11 @@
 - Doce canales de NPC con personajes y voces del propio juego. Síguelos, dona o pide una colaboración.
 - Siete juegos web 3D. En directo, tu webcam y el chat quedan al lado del juego.
 
+**Conocer a otros streamers**
+- Cinco transmiten desde la calle, tres mientras manejan y cuatro desde su cuarto. Los de calle y auto cargan el lugar real del mapa.
+- Los de calle y auto también pueden aparecer cerca de ti, con un cartel de EN VIVO sobre la cabeza. Salúdalos para salir en su directo y ganar seguidores.
+- Marca su zona en el mapa desde su canal, o apaga los encuentros en el menú.
+
 > Las compras, donaciones y premios cambian el dinero de tu personaje en el modo historia. **Haz antes una copia de tu partida.**
 
 ## Requisitos
@@ -44,7 +55,7 @@
 
 ## Instalación
 
-1. Descarga este repositorio (**Code > Download ZIP**) y descomprímelo.
+1. Descarga el ZIP de la [última versión](../../releases/latest) y descomprímelo.
 2. Cierra el juego.
 3. Copia todo lo que hay en `scripts/` a `bin/scripts/`, dentro de tu carpeta de larp-more-better. Deja `en_vivo_img` junto a `en_vivo.luau`.
 4. Copia `plugin/en-vivo-web.asi` a `bin/plugins/`.
@@ -56,7 +67,7 @@ El complemento solo hace falta para el navegador, los juegos web y usar el mouse
 
 ## Tu primer directo
 
-1. Pulsa **Inicio** y elige **Buy and place setup** (Comprar y colocar setup).
+1. Pulsa **Inicio** para abrir el menú. **How to play** (Como se juega) trae una guía corta. Elige **Buy and place setup** (Comprar y colocar setup).
 2. Apunta donde quieres la mesa y pulsa **Enter**.
 3. Acércate a la mesa y pulsa **Re Pág** para transmitir.
 4. Mira la PC y pulsa **G** para encenderla.
@@ -108,7 +119,7 @@ Necesitas Visual Studio con las herramientas de C++ para escritorio. Abre un **x
 plugin\build.cmd
 ```
 
-`plugin/vise/vise.h` es la cabecera del SDK de VISE v1.0.1, de letilav0, sin cambios y bajo la licencia MIT de [`plugin/vise/LICENSE`](plugin/vise/LICENSE). Esa licencia cubre solo esa cabecera.
+`plugin/vise/vise.h` es la cabecera del SDK de VISE v1.0.1, de letilav0, sin cambios y bajo la licencia MIT de [`plugin/vise/LICENSE`](plugin/vise/LICENSE). Esa licencia cubre solo esa cabecera. Los lugares de la calle vienen de los scripts de ejemplo del mismo proyecto.
 
 ## Qué no se incluye
 
